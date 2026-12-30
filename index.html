@@ -1,0 +1,191 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migraine Tracker</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f1f3f5;
+  color: #333;
+  margin: 0;
+  padding: 20px;
+}
+.app {
+  max-width: 500px;
+  margin: auto;
+}
+h1 {
+  text-align: center;
+  font-size: 26px;
+}
+.calendar {
+  background: white;
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+.month {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  text-align: center;
+}
+.day {
+  padding: 12px 0;
+  background: #eef0f3;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.today {
+  background: #c8d9ed;
+}
+.selected {
+  background: #718ca8;
+  color: white;
+}
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 8px;
+  padding: 12px;
+  background: #dce5ee;
+  color: #333;
+  font-size: 16px;
+}
+.main-button {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 16px;
+  text-align: left;
+}
+.migraine {
+  background: #e9c9ce;
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<h1>Migraine Tracker</h1>
+
+<div class="calendar">
+  <div class="month">
+    <button onclick="changeMonth(-1)">&#10094;</button>
+    <h3 id="monthTitle"></h3>
+    <button onclick="changeMonth(1)">&#10095;</button>
+  </div>
+
+  <div class="days">
+    <span>Mon</span>
+    <span>Tue</span>
+    <span>Wed</span>
+    <span>Thu</span>
+    <span>Fri</span>
+    <span>Sat</span>
+    <span>Sun</span>
+  </div>
+
+  <br>
+  <div class="days" id="calendarDays"></div>
+</div>
+
+<p id="selectedDate"></p>
+
+<button class="main-button">Add symptom</button>
+
+<button class="main-button">Add medication</button>
+
+<button class="main-button">Add daily medications</button>
+
+<button class="main-button">Medication reminder (Vydura)</button>
+
+<button class="main-button migraine">Monster migraine</button>
+
+<button class="main-button">View charts</button>
+
+</div>
+
+<script>
+let current = new Date();
+let selected = new Date();
+
+function renderCalendar() {
+  const year = current.getFullYear();
+  const month = current.getMonth();
+
+  document.getElementById("monthTitle").textContent =
+    current.toLocaleDateString("en-GB", {
+      month: "long",
+      year: "numeric"
+    });
+
+  const calendar = document.getElementById("calendarDays");
+  calendar.innerHTML = "";
+
+  const firstDay =
+    (new Date(year, month, 1).getDay() + 6) % 7;
+
+  const totalDays =
+    new Date(year, month + 1, 0).getDate();
+
+  for (let i = 0; i < firstDay; i++) {
+    calendar.appendChild(document.createElement("div"));
+  }
+
+  for (let day = 1; day <= totalDays; day++) {
+    const cell = document.createElement("button");
+    const date = new Date(year, month, day);
+
+    cell.className = "day";
+    cell.textContent = day;
+
+    if (date.toDateString() === new Date().toDateString()) {
+      cell.classList.add("today");
+    }
+
+    if (date.toDateString() === selected.toDateString()) {
+      cell.classList.add("selected");
+    }
+
+    cell.onclick = function() {
+      selected = date;
+      renderCalendar();
+    };
+
+    calendar.appendChild(cell);
+  }
+
+  document.getElementById("selectedDate").textContent =
+    selected.toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+}
+
+function changeMonth(amount) {
+  current = new Date(
+    current.getFullYear(),
+    current.getMonth() + amount,
+    1
+  );
+  renderCalendar();
+}
+
+renderCalendar();
+</script>
+
+</body>
+</html>
