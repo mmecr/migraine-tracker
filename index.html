@@ -186,6 +186,136 @@ function changeMonth(amount) {
 
 renderCalendar();
 </script>
+<script>
+const storageKey = "migraineTrackerRecords";
+let records = {};
 
+try {
+  records = JSON.parse(
+    localStorage.getItem(storageKey) || "{}"
+  );
+} catch (error) {
+  alert("Unable to read saved records.");
+}
+
+function dateKey() {
+  return [
+    selected.getFullYear(),
+    String(selected.getMonth() + 1).padStart(2, "0"),
+    String(selected.getDate()).padStart(2, "0")
+  ].join("-");
+}
+
+function addRecord(type) {
+  const name = prompt(
+    type === "symptom"
+      ? "Enter symptom:"
+      : "Enter medication and dose:"
+  );
+
+  if (!name || !name.trim()) return;
+
+  const key = dateKey();
+
+  if (!records[key]) records[key] = [];
+
+  records[key].push({
+    type: type,
+    name: name.trim()
+  });
+
+  saveRecords();
+}
+
+function saveRecords() {
+  try {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify(records)
+    );
+  } catch (error) {
+    alert("Unable to save. This entry may be lost.");
+  }
+
+  renderCalendar();
+}
+
+const recordPanel = document.createElement("div");
+
+recordPanel.style.cssText =
+  "background:white;padding:15px;border-radius:12px;margin-top:20px;";
+
+document.querySelector(".app").appendChild(recordPanel);
+
+function showRecords() {
+  recordPanel.replaceChildren();
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Recorded for this day";
+  recordPanel.appendChild(heading);
+
+  const entries = records[dateKey()] || [];
+
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "Nothing recorded yet.";
+    recordPanel.appendChild(empty);
+  }
+
+  entries.forEach((entry, index) => {
+    const row = document.createElement("div");
+
+    row.style.cssText =
+      "padding:12px;margin-bottom:8px;border-radius:8px;display:flex;align-items:center;gap:10px;";
+
+    row.style.background =
+      entry.type === "symptom"
+        ? "#e9dff1"
+        : "#dcebdd";
+
+    const label = document.createElement("span");
+
+    label.style.flex = "1";
+    label.textContent =
+      (entry.type === "symptom"
+        ? "Symptom: "
+        : "Medication: ") + entry.name;
+
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+
+    remove.onclick = function() {
+      if (confirm("Delete this entry?")) {
+        records[dateKey()].splice(index, 1);
+        saveRecords();
+      }
+    };
+
+    row.appendChild(label);
+    row.appendChild(remove);
+    recordPanel.appendChild(row);
+  });
+}
+
+const mainButtons =
+  document.querySelectorAll(".main-button");
+
+mainButtons[0].onclick = function() {
+  addRecord("symptom");
+};
+
+mainButtons[1].onclick = function() {
+  addRecord("medication");
+};
+
+const originalRender = renderCalendar;
+
+renderCalendar = function() {
+  originalRender();
+  showRecords();
+};
+
+renderCalendar();
+</script>
 </body>
 </html>
