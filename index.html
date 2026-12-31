@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Migraine Tracker</title>
+<title>Symptoms Tracker</title>
 <meta name="theme-color" content="#121518">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -86,7 +86,7 @@ details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-
 </head>
 <body>
 <div class="app">
-  <div class="top"><h1>Migraine Tracker</h1><button id="theme" class="quiet"></button></div>
+  <div class="top"><h1>Symptoms Tracker</h1><button id="theme" class="quiet"></button></div>
   <div id="storeWarn" class="card warn" hidden>Entries can't be saved in this window. Open the app in your normal browser before recording anything.</div>
   <div class="tabs" id="tabs"></div>
   <div id="view"></div>
@@ -112,7 +112,13 @@ function load() {
   if (!isObj(settings)) settings = {};
   tidySettings();
 }
+// What this person calls their worst episodes. Diaries started before this was changeable keep "Monster migraine".
+const ep = () => settings.episode || "Bad flare-up";
+const epl = () => /^[A-Z][a-z]/.test(ep()) ? ep()[0].toLowerCase() + ep().slice(1) : ep();
 function tidySettings() {
+  if (typeof settings.episode !== "string" || !settings.episode.trim()) {
+    if (Object.keys(records).length || settings.alt || (settings.daily || []).length || settings.backedUp) settings.episode = "Monster migraine"; else settings.episode = "Bad flare-up";
+  }
   if (!Array.isArray(settings.daily)) settings.daily = [];
   settings.daily = settings.daily.filter(x => typeof x === "string" && x.trim());
   if (!isObj(settings.colours)) settings.colours = {};
@@ -133,7 +139,7 @@ const autoEvery = () => [0, 1, 7].includes(settings.auto) ? settings.auto : 1;
 const autoDue = () => storageOK && /^https?:$/.test(location.protocol) && autoEvery() > 0 && Object.keys(records).length > 0 &&
   (!isDate(settings.backedUp) || gap(settings.backedUp, today()) >= autoEvery());
 const backupText = () => JSON.stringify({ app: "migraine-tracker", version: 2, records, settings }, null, 1);
-const backupName = ext => "migraine-backup-" + today() + "." + ext;
+const backupName = ext => "symptoms-backup-" + today() + "." + ext;
 const saveBackup = () => download(backupName("json"), "application/json", backupText());
 let noticeTimer;
 function notice(text) { $("notice").textContent = text; $("notice").hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $("notice").hidden = true; }, 4000); }
@@ -232,7 +238,7 @@ function render() {
   const loose = !/^https?:$/.test(location.protocol);
   $("storeWarn").hidden = storageOK && !loose;
   if (loose) $("storeWarn").textContent = "This is a preview copy and may lose entries. Use the app at its web address for your real diary.";
-  $("tabs").replaceChildren(...[["diary", "Diary"], ["charts", "View charts"], ["backup", "Backup"]].map(([k, t]) =>
+  $("tabs").replaceChildren(...[["diary", "Diary"], ["charts", "View charts"], ["backup", "Settings"]].map(([k, t]) =>
     pressed(h("button", { onclick: () => { tab = k; render(); scrollTo(0, 0); } }, t), tab === k)));
   $("view").replaceChildren(...({ diary, charts, backup })[tab]().filter(Boolean));
 }
@@ -258,7 +264,7 @@ function diary() {
   const future = selected > today(), open = openMonster(), btn = (t, fn) => h("button", { onclick: fn, disabled: future }, t);
   return [
     open && h("div", { className: "card warn" },
-      h("h2", {}, "Monster migraine ongoing"),
+      h("h2", {}, ep() + " ongoing"),
       h("p", { className: "muted" }, "Started " + nice(open.d) + (open.e.time ? " at " + open.e.time : "")),
       h("div", { className: "seg" },
         h("button", { onclick: () => quick("symptom", open) }, "Symptom"),
@@ -269,7 +275,7 @@ function diary() {
     h("h2", {}, nice(selected, { weekday: "long", day: "numeric", month: "long" })),
     future && h("p", { className: "muted" }, "This day hasn't happened yet."),
     h("div", { className: "actions" },
-      h("button", { className: "monster wide", disabled: future || (!!open && selected === today()), onclick: logMonster }, "Monster migraine"),
+      h("button", { className: "monster wide", disabled: future || (!!open && selected === today()), onclick: logMonster }, ep()),
       btn("Add symptom", () => entryForm("symptom")), btn("Add medication", () => entryForm("medication")),
       btn("Add treatment", () => entryForm("treatment")), btn("Add trigger", () => entryForm("trigger")),
       h("button", { onclick: dailyForm }, "Add daily medications"), h("button", { onclick: altForm }, "Medication reminder")),
@@ -284,7 +290,7 @@ function calendar() {
     const d = y + "-" + p2(m + 1) + "-" + p2(n), syms = new Map();
     (records[d] || []).filter(e => e.type === "symptom").forEach(e => { syms.set(e.name.toLowerCase(), e.name); seen.set(e.name.toLowerCase(), e.name); });
     const took = plan && plan.taken.has(d), due = plan && !took && plan.planned.has(d);
-    const say = [nice(d, { day: "numeric", month: "long" }), md.has(d) && "monster migraine", ...syms.values(), took && settings.alt.name + " taken", due && settings.alt.name + " due"].filter(Boolean).join(", ");
+    const say = [nice(d, { day: "numeric", month: "long" }), md.has(d) && epl(), ...syms.values(), took && settings.alt.name + " taken", due && settings.alt.name + " due"].filter(Boolean).join(", ");
     cells.push(h("button", { className: "day" + (d === today() ? " today" : "") + (d === selected ? " selected" : "") + (md.has(d) ? " mon" : ""), "aria-label": say, onclick: () => { selected = d; render(); } },
       String(n), h("span", { className: "dots" }, [...syms.values()].slice(0, 4).map(s => h("i", { className: "dot", style: "background:" + colourOf(s) }))),
       h("span", { className: "mark" }, took ? "✓" : due ? "○" : "")));
@@ -296,13 +302,13 @@ function calendar() {
       h("button", { onclick: move(1), "aria-label": "Next month" }, "❯")),
     h("div", { className: "grid7" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => h("span", {}, x)), cells),
     h("div", { className: "key" },
-      h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), "Monster"),
+      h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), ep()),
       [...seen.values()].map(s => h("span", {}, h("i", { className: "dot", style: "background:" + colourOf(s) }), s)),
       plan && h("span", {}, "✓ " + settings.alt.name + " taken"), plan && h("span", {}, "○ due")));
 }
 function logMonster() {
   if (selected !== today()) return monsterForm();
-  add(selected, { type: "monster", name: "Monster migraine", time: nowTime(), severity: 10, open: true });
+  add(selected, { type: "monster", name: ep(), time: nowTime(), severity: 10, open: true });
   save(); scrollTo(0, 0);
 }
 function altCard(future) {
@@ -328,7 +334,7 @@ function dailyCard(future) {
       h("span", {}, n + (has(n) && has(n).time ? " at " + has(n).time : "")))),
     shown.some(n => !has(n)) && shown.length > 1 && h("button", { disabled: future, onclick: () => { shown.filter(n => !has(n)).forEach(tick); save(); } }, "Tick all"));
 }
-const LABEL = { symptom: "Symptom", medication: "Medication", treatment: "Treatment", trigger: "Possible trigger", monster: "Monster migraine", daily: "Daily medication", alt: "Regular medication" };
+const LABEL = { symptom: "Symptom", medication: "Medication", treatment: "Treatment", trigger: "Possible trigger", get monster() { return ep(); }, daily: "Daily medication", alt: "Regular medication" };
 function entryRow({ d, e }, tag) {
   const canRate = e.type === "medication" || e.type === "treatment";
   const facts = [d !== selected && nice(d), e.time, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
@@ -352,12 +358,12 @@ function dayList() {
   return [
     !monsters.length && !loose.length && h("div", { className: "card muted" }, "No symptoms, treatments or triggers recorded."),
     monsters.map(x => { const e = x.e, dur = e.end && new Date(e.end) - stamp(x.d, e);
-      return h("div", { className: "card mbox" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h2", { style: "margin:0" }, "Monster migraine"),
+      return h("div", { className: "card mbox" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h2", { style: "margin:0" }, ep()),
         h("div", { className: "muted" }, [e.time && "From " + e.time, e.severity && "Pain " + e.severity + "/10", e.open ? "Ongoing" : dur > 0 && e.time && "Lasted " + hours(dur)].filter(Boolean).join(" · "))),
-        h("button", { className: "quiet", "aria-label": "Edit monster migraine", onclick: () => monsterForm(x) }, "Edit")),
+        h("button", { className: "quiet", "aria-label": "Edit " + epl(), onclick: () => monsterForm(x) }, "Edit")),
         grouped(all().filter(y => y.e.episode === e.id).sort(byTime)),
         h("div", { className: "seg" }, ["symptom", "medication", "treatment"].map(t => h("button", { onclick: () => entryForm(t, null, e.id) }, "+ " + LABEL[t])))); }),
-    grouped(loose, true, x => x.e.episode && find(x.e.episode) && "During monster migraine")];
+    grouped(loose, true, x => x.e.episode && find(x.e.episode) && "During " + epl())];
 }
 
 /* ---------- forms ---------- */
@@ -389,7 +395,7 @@ function entryForm(type, edit, episode) {
     picks = h("select", {}, CN.map((c, i) => h("option", { value: i, selected: i === colour }, c))); }
   openDlg((edit ? "Edit " : "Add ") + (type === "trigger" ? "trigger" : LABEL[type].toLowerCase()), [
     field("Name", name), chips, field("Time", time), type === "symptom" && field("How bad, out of 10 (optional)", sev),
-    picks && field("Colour for this symptom", picks), type !== "trigger" && near.length > 0 && field("Part of a monster migraine?", link)
+    picks && field("Colour for this symptom", picks), type !== "trigger" && near.length > 0 && field("Link to " + epl() + "?", link)
   ].filter(Boolean), () => {
     let n = name.value.trim(); if (!n) return false;
     n = known.find(k => same(k, n)) || n;
@@ -403,9 +409,9 @@ function monsterForm(edit) {
   const e = edit ? edit.e : {}, d = edit ? edit.d : selected;
   const time = h("input", { type: "time", value: e.time || "" }), sev = scale(e.severity || (edit ? "" : 10));
   const end = h("input", { type: "datetime-local", value: e.end || "", min: d + "T00:00" });
-  openDlg("Monster migraine, " + nice(d), [field("Started", time), field("Ended (optional)", end), field("Pain out of 10", sev)], () => {
+  openDlg(ep() + ", " + nice(d), [field("Started", time), field("Ended (optional)", end), field("Pain out of 10", sev)], () => {
     if (end.value && new Date(end.value) < new Date(d + "T" + (time.value || "00:00"))) { alert("The end is before the start."); return false; }
-    const t = edit ? e : { type: "monster", name: "Monster migraine" };
+    const t = edit ? e : { type: "monster", name: ep() };
     t.time = time.value; sev.value ? t.severity = +sev.value : delete t.severity;
     if (end.value) { t.end = end.value; delete t.open; } else delete t.end;
     if (!edit) add(d, t);
@@ -429,7 +435,7 @@ function altForm() {
   const later = t => { const [H, M] = t.split(":").map(Number), n = Math.min(H * 60 + M + 5, 1439); return p2(Math.floor(n / 60)) + ":" + p2(n % 60); };
   // The calendar event has a neutral title, so the medication name stays in this app.
   const google = () => window.open("https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: "Medication reminder", dates: flat(start(), time.value) + "/" + flat(start(), later(time.value)), recur: "RRULE:FREQ=DAILY;INTERVAL=" + every.value }), "_blank", "noopener");
-  const ics = () => download("medication-reminder.ics", "text/calendar", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Migraine Tracker//EN", "BEGIN:VEVENT", "UID:" + newId() + "@migraine-tracker", "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""), "DTSTART:" + flat(start(), time.value), "DTEND:" + flat(start(), later(time.value)), "RRULE:FREQ=DAILY;INTERVAL=" + every.value, "SUMMARY:Medication reminder", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Medication reminder", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"));
+  const ics = () => download("medication-reminder.ics", "text/calendar", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Symptoms Tracker//EN", "BEGIN:VEVENT", "UID:" + newId() + "@migraine-tracker", "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""), "DTSTART:" + flat(start(), time.value), "DTEND:" + flat(start(), later(time.value)), "RRULE:FREQ=DAILY;INTERVAL=" + every.value, "SUMMARY:Medication reminder", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Medication reminder", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"));
   openDlg("Medication reminder", [field("Medication", name), field("How often", every), field("First dose due", first), field("Reminder time", time),
     h("p", { className: "muted" }, "This app can't alert you while it's closed, so put the alert in your phone's calendar. It repeats on fixed dates: if you take a dose on a different day, update the calendar too."),
     h("div", { className: "foot", style: "margin-bottom:12px" }, h("button", { type: "button", onclick: google }, "Google Calendar"), h("button", { type: "button", onclick: ics }, "Other calendar"))],
@@ -451,14 +457,14 @@ function charts() {
       return h("div", { className: "col", title: months[i].full + ": " + r.join(" + ") + " days" }, h("div", { className: "stack", style: "height:" + (height + 20) + "px" }, h("span", {}, sum ? String(sum) : ""), r.map((v, j) => v > 0 && h("i", { style: "height:" + Math.max(4, v / max * height) + "px;background:" + colours[j] }))), months[i].t); })); };
 
   const rows = months.map(m => [count(md, m.k), count(sd, m.k)]);
-  const overview = h("div", { className: "card" }, h("h2", {}, "Migraine and symptom days"), bars(rows, ["var(--monster)", "var(--other)"], 130),
-    h("div", { className: "key" }, h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), "Monster migraine"), h("span", {}, h("i", { className: "sw", style: "background:var(--other)" }), "Other symptom days")),
-    h("details", {}, h("summary", {}, "Show as a table"), h("table", {}, h("tr", {}, h("th", {}, "Month"), h("th", {}, "Monster"), h("th", {}, "Other symptoms")), months.map((m, i) => h("tr", {}, h("td", {}, m.full), h("td", {}, String(rows[i][0])), h("td", {}, String(rows[i][1])))))));
+  const overview = h("div", { className: "card" }, h("h2", {}, ep() + " and symptom days"), bars(rows, ["var(--monster)", "var(--other)"], 130),
+    h("div", { className: "key" }, h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), ep()), h("span", {}, h("i", { className: "sw", style: "background:var(--other)" }), "Other symptom days")),
+    h("details", {}, h("summary", {}, "Show as a table"), h("table", {}, h("tr", {}, h("th", {}, "Month"), h("th", {}, ep()), h("th", {}, "Other symptoms")), months.map((m, i) => h("tr", {}, h("td", {}, m.full), h("td", {}, String(rows[i][0])), h("td", {}, String(rows[i][1])))))));
 
   const symRows = names("symptom").map(n => { const xs = ofType("symptom").filter(x => inRange(x) && same(x.e.name, n)), days = new Set(xs.map(x => x.d)); return { n, days, m: [...days].filter(d => md.has(d)).length }; }).filter(r => r.days.size).sort((a, b) => b.days.size - a.days.size);
   const symptoms = h("div", { className: "card" }, h("h2", {}, "Each symptom"), !symRows.length && h("p", { className: "muted" }, "No symptoms in this period."),
     symRows.map(r => h("div", { style: "margin-bottom:20px" }, h("h3", {}, h("i", { className: "sw", style: "margin-right:8px;background:" + colourOf(r.n) }), r.n),
-      h("p", { className: "muted" }, plural(r.days.size, "day") + ", " + r.m + " with a monster migraine"), bars(months.map(m => [count(r.days, m.k)]), [colourOf(r.n)], 48))));
+      h("p", { className: "muted" }, plural(r.days.size, "day") + ", " + r.m + " with " + epl()), bars(months.map(m => [count(r.days, m.k)]), [colourOf(r.n)], 48))));
 
   // Triggers: how often did something start within 48 hours, compared with any ordinary day?
   const H48 = 48 * 36e5, starts = ofType("monster").map(x => stamp(x.d, x.e)), symT = ofType("symptom").map(x => stamp(x.d, x.e));
@@ -468,17 +474,17 @@ function charts() {
   const trig = names("trigger").map(n => { const ts = ofType("trigger").filter(x => inRange(x) && same(x.e.name, n)).map(x => stamp(x.d, x.e)).filter(t => done(t) || hit(t, starts)); return { n, t: ts.length, m: ts.filter(t => hit(t, starts)).length, s: ts.filter(t => hit(t, symT)).length }; }).filter(r => r.t).sort((a, b) => b.m / b.t - a.m / a.t);
   const triggers = h("div", { className: "card" }, h("h2", {}, "Possible triggers"),
     !trig.length ? h("p", { className: "muted" }, "Triggers appear here two days after you record them, so there's time to see what followed.") : [
-      h("p", { className: "muted" }, "What started in the 48 hours after each one." + (base.length >= 14 ? " For comparison, a monster migraine followed " + pct(base.filter(t => hit(t, starts)).length, base.length) + " of all days." : "")),
-      trig.map(r => h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, "Monster migraine: " + r.m + " of " + r.t + " times" + (r.t >= 5 ? " (" + pct(r.m, r.t) + ")" : "")), h("div", { className: "muted" }, "Any symptom: " + r.s + " of " + r.t + (r.t < 5 ? " · Too few to show a pattern yet" : "")))))]);
+      h("p", { className: "muted" }, "What started in the 48 hours after each one." + (base.length >= 14 ? " For comparison, " + epl() + " followed " + pct(base.filter(t => hit(t, starts)).length, base.length) + " of all days." : "")),
+      trig.map(r => h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, ep() + ": " + r.m + " of " + r.t + " times" + (r.t >= 5 ? " (" + pct(r.m, r.t) + ")" : "")), h("div", { className: "muted" }, "Any symptom: " + r.s + " of " + r.t + (r.t < 5 ? " · Too few to show a pattern yet" : "")))))]);
 
   const cure = ["medication", "treatment"].flatMap(type => names(type).map(n => { const xs = ofType(type).filter(x => inRange(x) && same(x.e.name, n)), c = k => xs.filter(x => x.e.helped === k).length;
     return { n, type, uses: xs.length, days: new Set(xs.map(x => x.d)).size, mon: new Set(xs.map(x => x.e.episode).filter(Boolean)).size, yes: c("yes"), bit: c("bit"), no: c("no") }; })).filter(r => r.uses).sort((a, b) => b.uses - a.uses);
   const lens = ofType("monster").filter(x => inRange(x) && x.e.end && x.e.time).map(x => new Date(x.e.end) - stamp(x.d, x.e)).filter(v => v > 0);
   const treatments = h("div", { className: "card" }, h("h2", {}, "Medications and treatments"),
-    lens.length > 0 && h("p", { className: "muted" }, "Average monster migraine: " + hours(lens.reduce((a, b) => a + b) / lens.length) + ", from " + lens.length + " with an end time."),
+    lens.length > 0 && h("p", { className: "muted" }, "Average " + epl() + ": " + hours(lens.reduce((a, b) => a + b) / lens.length) + ", from " + lens.length + " with an end time."),
     !cure.length && h("p", { className: "muted" }, "Nothing recorded in this period."),
-    cure.map(r => { const rated = r.yes + r.bit + r.no; return h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, rated ? "Helped " + r.yes + ", a bit " + r.bit + ", no " + r.no : "Not rated yet"), h("div", { className: "muted" }, LABEL[r.type] + " · used on " + plural(r.days, "day") + (r.mon ? " · " + plural(r.mon, "monster migraine") : "")))); }));
-  return [picker, overview, symptoms, triggers, treatments, h("p", { className: "muted" }, "These are counts, not proof of a cause. They're a starting point to discuss with your GP or migraine nurse.")];
+    cure.map(r => { const rated = r.yes + r.bit + r.no; return h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, rated ? "Helped " + r.yes + ", a bit " + r.bit + ", no " + r.no : "Not rated yet"), h("div", { className: "muted" }, LABEL[r.type] + " · used on " + plural(r.days, "day") + (r.mon ? " · " + plural(r.mon, epl()) : "")))); }));
+  return [picker, overview, symptoms, triggers, treatments, h("p", { className: "muted" }, "These are counts, not proof of a cause. They're a starting point to discuss with your GP or specialist.")];
 }
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 
@@ -489,8 +495,8 @@ function download(name, type, text) {
 }
 function csv() {
   const cell = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const out = [["Date", "Time", "Type", "Name", "Out of 10", "Ended", "Helped", "During monster migraine"]];
-  all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.name, e.severity, e.end && e.end.replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], e.episode ? "Yes" : ""]));
+  const out = [["Date", "Time", "Type", "Name", "Out of 10", "Ended", "Helped", "During " + epl()]];
+  all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.type === "monster" ? "" : e.name, e.severity, e.end && e.end.replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], e.episode ? "Yes" : ""]));
   return "\ufeff" + out.map(r => r.map(cell).join(",")).join("\r\n");
 }
 async function share() {
@@ -504,15 +510,18 @@ function backup() {
     try {
       const data = JSON.parse(await file.files[0].text());
       if (!isObj(data) || data.app !== "migraine-tracker" || !isObj(data.records)) throw 0;
-      const inc = cleanRecords(data.records), have = new Set(all().map(x => x.e.id)); let n = 0;
+      const fresh = !all().length, inc = cleanRecords(data.records), have = new Set(all().map(x => x.e.id)); let n = 0;
       for (const [d, list] of Object.entries(inc)) list.forEach(e => { if (!have.has(e.id)) { add(d, e); n++; } });
-      if (isObj(data.settings)) { const s = data.settings; settings.alt = settings.alt || s.alt; settings.colours = { ...s.colours, ...settings.colours };
+      if (isObj(data.settings)) { const s = data.settings; if (fresh) settings.episode = typeof s.episode === "string" && s.episode.trim() ? s.episode : "Monster migraine"; settings.alt = settings.alt || s.alt; settings.colours = { ...s.colours, ...settings.colours };
         (Array.isArray(s.daily) ? s.daily : []).forEach(x => { if (typeof x === "string" && !settings.daily.some(y => same(x, y))) settings.daily.push(x); }); tidySettings(); }
       save(); alert(plural(n, "entry").replace("entrys", "entries") + " restored.");
-    } catch (e) { alert("That file isn't a Migraine Tracker backup."); }
+    } catch (e) { alert("That file isn't a Symptoms Tracker backup."); }
     file.value = "";
   } });
-  return [h("div", { className: "card" }, h("h2", {}, "Backup"),
+  const epName = h("input", { value: ep(), maxLength: 40, autocomplete: "off", onchange: () => { settings.episode = epName.value.trim() || ep(); save(); } });
+  return [h("div", { className: "card" }, h("h2", {}, "Your worst episodes"),
+    h("p", { className: "muted" }, "Choose the name for the big red button, such as Bad flare-up, Monster migraine or Bad pain day. It changes everywhere, and past entries are kept."), field("Name", epName)),
+    h("div", { className: "card" }, h("h2", {}, "Backup"),
     h("p", {}, "Your entries are only on this device, in this browser. Clearing your browsing data deletes them, so the app saves a backup file to your Downloads folder automatically."),
     field("Automatic backup", h("select", { onchange: ev => { settings.auto = +ev.target.value; save(); } }, [[1, "Every day you use it"], [7, "Once a week"], [0, "Off"]].map(([v, t]) => h("option", { value: v, selected: autoEvery() === v }, t)))),
     h("p", { className: "muted" }, "Downloads is still on this phone. Send a copy to Drive or email now and then, in case the phone is lost or broken."),
@@ -520,7 +529,7 @@ function backup() {
     h("div", { style: "display:grid;gap:8px" }, h("button", { className: "primary", onclick: () => { settings.backedUp = today(); save(); saveBackup(); } }, "Save a backup now"),
       navigator.canShare && h("button", { onclick: share }, "Send a copy to Drive or email"),
       h("button", { onclick: () => file.click() }, "Restore from a backup"), file)),
-    h("div", { className: "card" }, h("h2", {}, "Spreadsheet"), h("p", {}, "Everything you've recorded, in date order, to print or show your GP."), h("button", { onclick: () => download("migraine-diary-" + today() + ".csv", "text/csv", csv()) }, "Download spreadsheet"))];
+    h("div", { className: "card" }, h("h2", {}, "Spreadsheet"), h("p", {}, "Everything you've recorded, in date order, to print or show your GP."), h("button", { onclick: () => download("symptoms-diary-" + today() + ".csv", "text/csv", csv()) }, "Download spreadsheet"))];
 }
 
 load();

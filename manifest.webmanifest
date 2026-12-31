@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Migraine Tracker",
-  "short_name": "Migraine",
+  "name": "Symptoms Tracker",
+  "short_name": "Symptoms",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
