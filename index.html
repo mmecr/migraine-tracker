@@ -56,6 +56,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .row:first-of-type { border-top:0; }
 .row .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
 .nested { border-left:4px solid var(--monster); padding-left:12px; margin:4px 0 10px; }
+.group { margin:0 0 18px; } .group h3 { color:var(--muted); padding-bottom:4px; border-bottom:2px solid var(--line); }
 .seg { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .seg button { padding:6px 12px; }
 .check { display:flex; align-items:center; gap:12px; min-height:46px; }
@@ -312,13 +313,19 @@ function dailyCard(future) {
 const LABEL = { symptom: "Symptom", medication: "Medication", treatment: "Treatment", trigger: "Possible trigger", monster: "Monster migraine", daily: "Daily medication", alt: "Regular medication" };
 function entryRow({ d, e }, tag) {
   const canRate = e.type === "medication" || e.type === "treatment";
-  const facts = [LABEL[e.type], d !== selected && nice(d), e.time, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
+  const facts = [d !== selected && nice(d), e.time, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
   return h("div", { className: "row" },
     e.type === "symptom" && h("i", { className: "sw", style: "background:" + colourOf(e.name) }),
     h("div", { className: "grow" }, h("div", {}, e.name), h("div", { className: "muted" }, facts),
       canRate && h("div", { className: "seg", style: "margin-top:6px" }, h("span", { className: "muted" }, "Helped?"),
         [["yes", "Yes"], ["bit", "A bit"], ["no", "No"]].map(([k, t]) => pressed(h("button", { onclick: () => { e.helped === k ? delete e.helped : e.helped = k; save(); } }, t), e.helped === k)))),
     h("button", { className: "quiet", "aria-label": "Edit " + e.name, onclick: () => entryForm(e.type, { d, e }) }, "Edit"));
+}
+// Entries are grouped by kind, and in time order within each group.
+const GROUPS = [["symptom", "Symptoms"], ["treatment", "Treatments"], ["medication", "Medications"], ["trigger", "Possible triggers"]];
+function grouped(list, tag) {
+  return GROUPS.map(([type, title]) => { const xs = list.filter(x => x.e.type === type);
+    return xs.length > 0 && h("section", { className: "group" }, h("h3", {}, title), xs.map(x => entryRow(x, tag && tag(x)))); });
 }
 function dayList() {
   const day = (records[selected] || []).map(e => ({ d: selected, e })), byTime = (a, b) => stamp(a.d, a.e) - stamp(b.d, b.e);
@@ -330,9 +337,9 @@ function dayList() {
       return h("div", { className: "nested" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, "Monster migraine"),
         h("div", { className: "muted" }, [e.time && "From " + e.time, e.severity && "Pain " + e.severity + "/10", e.open ? "Ongoing" : dur > 0 && e.time && "Lasted " + hours(dur)].filter(Boolean).join(" · "))),
         h("button", { className: "quiet", "aria-label": "Edit monster migraine", onclick: () => monsterForm(x) }, "Edit")),
-        all().filter(y => y.e.episode === e.id).sort(byTime).map(y => entryRow(y)),
+        grouped(all().filter(y => y.e.episode === e.id).sort(byTime)),
         h("div", { className: "seg" }, ["symptom", "medication", "treatment"].map(t => h("button", { onclick: () => entryForm(t, null, e.id) }, "+ " + LABEL[t])))); }),
-    loose.map(x => entryRow(x, x.e.episode && find(x.e.episode) && "During monster migraine")));
+    grouped(loose, x => x.e.episode && find(x.e.episode) && "During monster migraine"));
 }
 
 /* ---------- forms ---------- */
