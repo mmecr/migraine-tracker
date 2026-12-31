@@ -226,7 +226,14 @@ function altPlan() {
   const next = last ? addDays(last, a.every) : a.first;
   const planned = new Set([next]);
   if (next >= today()) for (let i = 1; i < 60; i++) planned.add(addDays(next, i * a.every));
-  return { taken: new Set(taken), last, next, planned };
+  // Show the tick box on due days, on days already ticked, and while a dose is overdue so it can still be logged.
+  const show = d => {
+    if (taken.includes(d) || planned.has(d) || (d >= next && d <= today())) return true;
+    if (d > next || taken.some(t => t > d && gap(d, t) < a.every)) return false;
+    const prev = taken.filter(t => t < d).pop(), from = prev || a.first;
+    return d >= from && gap(from, d) % a.every === 0;
+  };
+  return { taken: new Set(taken), last, next, planned, show };
 }
 function diary() {
   const future = selected > today(), open = openMonster(), btn = (t, fn) => h("button", { onclick: fn, disabled: future }, t);
@@ -280,7 +287,7 @@ function logMonster() {
   save(); scrollTo(0, 0);
 }
 function altCard(future) {
-  const a = settings.alt, plan = altPlan(); if (!a) return null;
+  const a = settings.alt, plan = altPlan(); if (!a || !plan.show(selected)) return null;
   const mine = (records[selected] || []).filter(e => e.type === "alt");
   const status = plan.next < today() ? "Was due " + nice(plan.next) + ", not ticked yet" : plan.next === today() ? "Due today" : "Next due " + nice(plan.next);
   return h("div", { className: "card" }, h("h2", {}, "Every " + (a.every === 2 ? "other day" : a.every + " days")),
