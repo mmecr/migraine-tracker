@@ -80,6 +80,7 @@ label.f input,label.f select { display:block; width:100%; min-height:46px; margi
 table { width:100%; border-collapse:collapse; font-size:14px; } td,th { text-align:left; padding:5px 4px; border-top:1px solid var(--line); }
 details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-size:14px; padding:6px 0; }
 .warn { border:2px solid var(--monster); }
+#notice { position:fixed; left:16px; right:16px; bottom:20px; max-width:440px; margin:auto; padding:13px; border-radius:12px; text-align:center; background:var(--accent); color:var(--on-accent); }
 [hidden] { display:none !important; }
 </style>
 </head>
@@ -90,6 +91,7 @@ details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-
   <div class="tabs" id="tabs"></div>
   <div id="view"></div>
 </div>
+<div id="notice" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 
 <script>
@@ -117,12 +119,24 @@ function tidySettings() {
   if (!isObj(settings.alt) || !settings.alt.name || !isDate(settings.alt.first)) settings.alt = null;
 }
 function save() {
+  const due = autoDue();
+  if (due) settings.backedUp = today();
   if (storageOK) try {
     localStorage.setItem(RECORDS, JSON.stringify(records));
     localStorage.setItem(SETTINGS, JSON.stringify(settings));
   } catch (e) { alert("Unable to save. Your last change may be lost."); }
   render();
+  // Runs straight after a tap, because browsers block downloads that start by themselves.
+  if (due) { saveBackup(); notice("Backup saved to Downloads"); }
 }
+const autoEvery = () => [0, 1, 7].includes(settings.auto) ? settings.auto : 1;
+const autoDue = () => storageOK && /^https?:$/.test(location.protocol) && autoEvery() > 0 && Object.keys(records).length > 0 &&
+  (!isDate(settings.backedUp) || gap(settings.backedUp, today()) >= autoEvery());
+const backupText = () => JSON.stringify({ app: "migraine-tracker", version: 2, records, settings }, null, 1);
+const backupName = ext => "migraine-backup-" + today() + "." + ext;
+const saveBackup = () => download(backupName("json"), "application/json", backupText());
+let noticeTimer;
+function notice(text) { $("notice").textContent = text; $("notice").hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $("notice").hidden = true; }, 4000); }
 const TYPES = ["symptom", "medication", "treatment", "trigger", "monster", "daily", "alt"];
 const isDate = s => typeof s === "string" && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s + "T12:00"));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -479,8 +493,14 @@ function csv() {
   all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.name, e.severity, e.end && e.end.replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], e.episode ? "Yes" : ""]));
   return "\ufeff" + out.map(r => r.map(cell).join(",")).join("\r\n");
 }
+async function share() {
+  const options = [["json", "application/json"], ["txt", "text/plain"]].map(([x, type]) => new File([backupText()], backupName(x), { type }));
+  const file = options.find(f => navigator.canShare({ files: [f] }));
+  if (!file) return alert("Sharing isn't available here. Use Save a backup now, then send the file from your Downloads folder.");
+  try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") alert("That couldn't be shared. Use Save a backup now instead."); }
+}
 function backup() {
-  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+  const file = h("input", { type: "file", accept: ".json,.txt,application/json,text/plain", hidden: true, onchange: async () => {
     try {
       const data = JSON.parse(await file.files[0].text());
       if (!isObj(data) || data.app !== "migraine-tracker" || !isObj(data.records)) throw 0;
@@ -493,9 +513,12 @@ function backup() {
     file.value = "";
   } });
   return [h("div", { className: "card" }, h("h2", {}, "Backup"),
-    h("p", {}, "Your entries are only on this device, in this browser. Clearing your browsing data deletes them, so save a backup regularly."),
+    h("p", {}, "Your entries are only on this device, in this browser. Clearing your browsing data deletes them, so the app saves a backup file to your Downloads folder automatically."),
+    field("Automatic backup", h("select", { onchange: ev => { settings.auto = +ev.target.value; save(); } }, [[1, "Every day you use it"], [7, "Once a week"], [0, "Off"]].map(([v, t]) => h("option", { value: v, selected: autoEvery() === v }, t)))),
+    h("p", { className: "muted" }, "Downloads is still on this phone. Send a copy to Drive or email now and then, in case the phone is lost or broken."),
     h("p", { className: "muted" }, settings.backedUp ? "Last backup: " + nice(settings.backedUp, { day: "numeric", month: "long", year: "numeric" }) : "No backup saved yet."),
-    h("div", { style: "display:grid;gap:8px" }, h("button", { className: "primary", onclick: () => { settings.backedUp = today(); download("migraine-backup-" + today() + ".json", "application/json", JSON.stringify({ app: "migraine-tracker", version: 2, records, settings }, null, 1)); save(); } }, "Save a backup"),
+    h("div", { style: "display:grid;gap:8px" }, h("button", { className: "primary", onclick: () => { settings.backedUp = today(); save(); saveBackup(); } }, "Save a backup now"),
+      navigator.canShare && h("button", { onclick: share }, "Send a copy to Drive or email"),
       h("button", { onclick: () => file.click() }, "Restore from a backup"), file)),
     h("div", { className: "card" }, h("h2", {}, "Spreadsheet"), h("p", {}, "Everything you've recorded, in date order, to print or show your GP."), h("button", { onclick: () => download("migraine-diary-" + today() + ".csv", "text/csv", csv()) }, "Download spreadsheet"))];
 }
