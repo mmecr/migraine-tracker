@@ -1,321 +1,490 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Migraine Tracker</title>
-
 <style>
-body {
-  font-family: Arial, sans-serif;
-  background: #f1f3f5;
-  color: #333;
-  margin: 0;
-  padding: 20px;
+:root {
+  color-scheme: light;
+  --bg:#eceff2; --card:#fafbfc; --soft:#e3e8ed; --line:#ccd4dc;
+  --text:#26303a; --muted:#56626e; --accent:#3f6285; --on-accent:#fff;
+  --monster:#b3343f; --on-monster:#fff; --other:#7d93a8;
+  --c0:#257de0; --c1:#f47230; --c2:#00b894; --c3:#f2a600; --c4:#ee7fac; --c5:#008a17; --c6:#6a4ce2; --c7:#8a8f95;
 }
-.app {
-  max-width: 500px;
-  margin: auto;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#121518; --card:#1a1e22; --soft:#262c32; --line:#38414a;
+  --text:#cfd5db; --muted:#98a3ae; --accent:#7fa3c7; --on-accent:#101418;
+  --monster:#c94f5a; --on-monster:#fff; --other:#6f8599;
+  --c0:#338ced; --c1:#e76624; --c2:#00a888; --c3:#d28e05; --c4:#e24d8b; --c5:#0aac23; --c6:#9887ef; --c7:#8a8f95;
 }
-h1 {
-  text-align: center;
-  font-size: 26px;
-}
-.calendar {
-  background: white;
-  padding: 15px;
-  border-radius: 12px;
-  margin-bottom: 20px;
-}
-.month {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.days {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
-  text-align: center;
-}
-.day {
-  padding: 12px 0;
-  background: #eef0f3;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.today {
-  background: #c8d9ed;
-}
-.selected {
-  background: #718ca8;
-  color: white;
-}
-button {
-  cursor: pointer;
-  border: none;
-  border-radius: 8px;
-  padding: 12px;
-  background: #dce5ee;
-  color: #333;
-  font-size: 16px;
-}
-.main-button {
-  display: block;
-  width: 100%;
-  margin-bottom: 10px;
-  padding: 16px;
-  text-align: left;
-}
-.migraine {
-  background: #e9c9ce;
-}
+* { box-sizing:border-box; }
+body { margin:0; padding:16px 16px 40px; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+.app { max-width:520px; margin:auto; }
+h1 { font-size:22px; margin:0; } h2 { font-size:18px; margin:0 0 10px; } h3 { font-size:16px; margin:0; }
+p { margin:0 0 10px; } .muted { color:var(--muted); font-size:14px; }
+button,input,select,textarea { font:inherit; color:inherit; }
+button { cursor:pointer; border:0; border-radius:10px; padding:11px 14px; min-height:44px; background:var(--soft); }
+button:disabled { opacity:.45; cursor:default; }
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.primary { background:var(--accent); color:var(--on-accent); }
+.monster { background:var(--monster); color:var(--on-monster); font-weight:600; }
+.quiet { background:none; color:var(--muted); padding:8px; }
+.top,.month { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.top { margin-bottom:12px; }
+.tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:14px; }
+.tabs button[aria-pressed="true"],.seg button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }
+.card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; }
+.grid7 { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; text-align:center; }
+.grid7 > span { font-size:13px; color:var(--muted); padding:6px 0; }
+.day { position:relative; padding:5px 0 0; min-height:52px; display:flex; flex-direction:column; align-items:center; border:2px solid transparent; border-radius:8px; }
+.day.today { font-weight:700; text-decoration:underline; }
+.day.selected { border-color:var(--accent); }
+.day.mon { background:var(--monster); color:var(--on-monster); }
+.dots { display:flex; gap:2px; height:9px; align-items:center; background:var(--card); border-radius:5px; padding:0 2px; margin-top:1px; }
+.dots:empty { visibility:hidden; }
+.dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:none; }
+.mark { font-size:11px; line-height:12px; height:12px; }
+.key { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:13px; color:var(--muted); margin-top:10px; }
+.key span { display:inline-flex; align-items:center; gap:5px; }
+.sw { width:12px; height:12px; border-radius:3px; display:inline-block; flex:none; }
+.actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+.actions .wide { grid-column:1/-1; min-height:58px; font-size:18px; }
+.actions button:not(.wide) { background:var(--card); }
+.row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+.row:first-of-type { border-top:0; }
+.row .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
+.nested { border-left:4px solid var(--monster); padding-left:12px; margin:4px 0 10px; }
+.seg { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.seg button { padding:6px 12px; }
+.check { display:flex; align-items:center; gap:12px; min-height:46px; }
+.check input { width:24px; height:24px; accent-color:var(--accent); flex:none; }
+dialog { border:0; border-radius:16px; padding:18px; width:min(94vw,440px); max-height:90vh; overflow:auto; background:var(--card); color:var(--text); }
+dialog::backdrop { background:rgba(0,0,0,.55); }
+label.f { display:block; margin-bottom:12px; font-size:14px; color:var(--muted); }
+label.f input,label.f select { display:block; width:100%; min-height:46px; margin-top:4px; padding:9px 11px; font-size:16px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--text); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 12px; }
+.chips button { padding:7px 12px; }
+.foot { display:flex; gap:8px; } .foot button { flex:1; }
+.bars { display:flex; align-items:flex-end; gap:6px; }
+.bars .col { flex:1; min-width:0; text-align:center; font-size:12px; color:var(--muted); background:none; padding:0; min-height:0; border-radius:4px; }
+.stack { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; border-bottom:1px solid var(--line); }
+.stack i { display:block; width:min(100%,26px); }
+.stack i:first-of-type { border-radius:4px 4px 0 0; }
+table { width:100%; border-collapse:collapse; font-size:14px; } td,th { text-align:left; padding:5px 4px; border-top:1px solid var(--line); }
+details { margin-top:10px; } summary { cursor:pointer; color:var(--muted); font-size:14px; padding:6px 0; }
+.warn { border:2px solid var(--monster); }
+[hidden] { display:none !important; }
 </style>
 </head>
-
 <body>
 <div class="app">
-
-<h1>Migraine Tracker</h1>
-
-<div class="calendar">
-  <div class="month">
-    <button onclick="changeMonth(-1)">&#10094;</button>
-    <h3 id="monthTitle"></h3>
-    <button onclick="changeMonth(1)">&#10095;</button>
-  </div>
-
-  <div class="days">
-    <span>Mon</span>
-    <span>Tue</span>
-    <span>Wed</span>
-    <span>Thu</span>
-    <span>Fri</span>
-    <span>Sat</span>
-    <span>Sun</span>
-  </div>
-
-  <br>
-  <div class="days" id="calendarDays"></div>
+  <div class="top"><h1>Migraine Tracker</h1><button id="theme" class="quiet"></button></div>
+  <div id="storeWarn" class="card warn" hidden>Entries can't be saved in this window. Open the app in your normal browser before recording anything.</div>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
 </div>
-
-<p id="selectedDate"></p>
-
-<button class="main-button">Add symptom</button>
-
-<button class="main-button">Add medication</button>
-
-<button class="main-button">Add daily medications</button>
-
-<button class="main-button">Medication reminder (Vydura)</button>
-
-<button class="main-button migraine">Monster migraine</button>
-
-<button class="main-button">View charts</button>
-
-</div>
+<dialog id="dlg"></dialog>
 
 <script>
-let current = new Date();
-let selected = new Date();
-
-function renderCalendar() {
-  const year = current.getFullYear();
-  const month = current.getMonth();
-
-  document.getElementById("monthTitle").textContent =
-    current.toLocaleDateString("en-GB", {
-      month: "long",
-      year: "numeric"
-    });
-
-  const calendar = document.getElementById("calendarDays");
-  calendar.innerHTML = "";
-
-  const firstDay =
-    (new Date(year, month, 1).getDay() + 6) % 7;
-
-  const totalDays =
-    new Date(year, month + 1, 0).getDate();
-
-  for (let i = 0; i < firstDay; i++) {
-    calendar.appendChild(document.createElement("div"));
-  }
-
-  for (let day = 1; day <= totalDays; day++) {
-    const cell = document.createElement("button");
-    const date = new Date(year, month, day);
-
-    cell.className = "day";
-    cell.textContent = day;
-
-    if (date.toDateString() === new Date().toDateString()) {
-      cell.classList.add("today");
-    }
-
-    if (date.toDateString() === selected.toDateString()) {
-      cell.classList.add("selected");
-    }
-
-    cell.onclick = function() {
-      selected = date;
-      renderCalendar();
-    };
-
-    calendar.appendChild(cell);
-  }
-
-  document.getElementById("selectedDate").textContent =
-    selected.toLocaleDateString("en-GB", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    });
-}
-
-function changeMonth(amount) {
-  current = new Date(
-    current.getFullYear(),
-    current.getMonth() + amount,
-    1
-  );
-  renderCalendar();
-}
-
-renderCalendar();
-</script>
-<script>
-const storageKey = "migraineTrackerRecords";
-let records = {};
-
-try {
-  records = JSON.parse(
-    localStorage.getItem(storageKey) || "{}"
-  );
-} catch (error) {
-  alert("Unable to read saved records.");
-}
-
-function dateKey() {
-  return [
-    selected.getFullYear(),
-    String(selected.getMonth() + 1).padStart(2, "0"),
-    String(selected.getDate()).padStart(2, "0")
-  ].join("-");
-}
-
-function addRecord(type) {
-  const name = prompt(
-    type === "symptom"
-      ? "Enter symptom:"
-      : "Enter medication and dose:"
-  );
-
-  if (!name || !name.trim()) return;
-
-  const key = dateKey();
-
-  if (!records[key]) records[key] = [];
-
-  records[key].push({
-    type: type,
-    name: name.trim()
-  });
-
-  saveRecords();
-}
-
-function saveRecords() {
+"use strict";
+/* ---------- storage ---------- */
+// Same key as the first version, so existing entries carry over.
+const RECORDS = "migraineTrackerRecords", SETTINGS = "migraineTrackerSettings", OLD = "migraineTrackerRecordsBeforeUpdate";
+let storageOK = true, records = {}, settings = {};
+const isObj = v => v && typeof v === "object" && !Array.isArray(v);
+function load() {
   try {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(records)
-    );
-  } catch (error) {
-    alert("Unable to save. This entry may be lost.");
+    const raw = localStorage.getItem(RECORDS);
+    localStorage.setItem("migraineTrackerTest", "1"); localStorage.removeItem("migraineTrackerTest");
+    if (raw && !localStorage.getItem(SETTINGS) && !localStorage.getItem(OLD)) localStorage.setItem(OLD, raw);
+    records = cleanRecords(JSON.parse(raw || "{}"));
+    settings = JSON.parse(localStorage.getItem(SETTINGS) || "{}");
+  } catch (e) { storageOK = false; }
+  if (!isObj(settings)) settings = {};
+  tidySettings();
+}
+function tidySettings() {
+  if (!Array.isArray(settings.daily)) settings.daily = [];
+  settings.daily = settings.daily.filter(x => typeof x === "string" && x.trim());
+  if (!isObj(settings.colours)) settings.colours = {};
+  if (!isObj(settings.alt) || !settings.alt.name || !isDate(settings.alt.first)) settings.alt = null;
+}
+function save() {
+  if (storageOK) try {
+    localStorage.setItem(RECORDS, JSON.stringify(records));
+    localStorage.setItem(SETTINGS, JSON.stringify(settings));
+  } catch (e) { alert("Unable to save. Your last change may be lost."); }
+  render();
+}
+const TYPES = ["symptom", "medication", "treatment", "trigger", "monster", "daily", "alt"];
+const isDate = s => typeof s === "string" && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s + "T12:00"));
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function cleanRecords(raw) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const [d, list] of Object.entries(raw)) {
+    if (!isDate(d) || !Array.isArray(list)) continue;
+    const ok = list.filter(e => isObj(e) && TYPES.includes(e.type) && typeof e.name === "string").map(e => ({ ...e, id: String(e.id || newId()) }));
+    if (ok.length) out[d] = ok;
   }
-
-  renderCalendar();
+  return out;
 }
 
-const recordPanel = document.createElement("div");
+/* ---------- dates ---------- */
+const p2 = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+const parse = s => new Date(s + "T12:00");
+const today = () => ymd(new Date());
+const nowTime = () => { const d = new Date(); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+const gap = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const nice = (s, o) => parse(s).toLocaleDateString("en-GB", o || { weekday: "short", day: "numeric", month: "short" });
+const stamp = (d, e) => new Date(d + "T" + (e.time || "12:00"));
+const hours = ms => { const h = ms / 36e5; return h < 1 ? Math.round(h * 60) + " min" : (Math.round(h * 10) / 10) + " hours"; };
 
-recordPanel.style.cssText =
-  "background:white;padding:15px;border-radius:12px;margin-top:20px;";
-
-document.querySelector(".app").appendChild(recordPanel);
-
-function showRecords() {
-  recordPanel.replaceChildren();
-
-  const heading = document.createElement("h3");
-  heading.textContent = "Recorded for this day";
-  recordPanel.appendChild(heading);
-
-  const entries = records[dateKey()] || [];
-
-  if (!entries.length) {
-    const empty = document.createElement("p");
-    empty.textContent = "Nothing recorded yet.";
-    recordPanel.appendChild(empty);
+/* ---------- data helpers ---------- */
+const all = () => Object.keys(records).sort().flatMap(d => records[d].map(e => ({ d, e })));
+const ofType = t => all().filter(x => x.e.type === t);
+const find = id => all().find(x => x.e.id === id);
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+function add(d, e) { (records[d] = records[d] || []).push({ id: newId(), ...e }); }
+function remove(id) {
+  for (const d of Object.keys(records)) {
+    records[d] = records[d].filter(e => e.id !== id);
+    records[d].forEach(e => { if (e.episode === id) delete e.episode; });
+    if (!records[d].length) delete records[d];
   }
-
-  entries.forEach((entry, index) => {
-    const row = document.createElement("div");
-
-    row.style.cssText =
-      "padding:12px;margin-bottom:8px;border-radius:8px;display:flex;align-items:center;gap:10px;";
-
-    row.style.background =
-      entry.type === "symptom"
-        ? "#e9dff1"
-        : "#dcebdd";
-
-    const label = document.createElement("span");
-
-    label.style.flex = "1";
-    label.textContent =
-      (entry.type === "symptom"
-        ? "Symptom: "
-        : "Medication: ") + entry.name;
-
-    const remove = document.createElement("button");
-    remove.textContent = "Delete";
-
-    remove.onclick = function() {
-      if (confirm("Delete this entry?")) {
-        records[dateKey()].splice(index, 1);
-        saveRecords();
-      }
-    };
-
-    row.appendChild(label);
-    row.appendChild(remove);
-    recordPanel.appendChild(row);
-  });
+}
+const STARTERS = { treatment: ["Rehydration drink", "Eat some food", "TENS"], trigger: ["Social event"] };
+function names(type) {
+  const m = new Map();
+  ofType(type).forEach(({ e }) => { const k = e.name.trim().toLowerCase(); const v = m.get(k) || { name: e.name.trim(), n: 0 }; v.n++; m.set(k, v); });
+  const out = [...m.values()].sort((a, b) => b.n - a.n).map(v => v.name);
+  (STARTERS[type] || []).forEach(s => { if (!out.some(o => same(o, s))) out.push(s); });
+  return out;
+}
+const openMonster = () => ofType("monster").reverse().find(x => x.e.open);
+function monsterSpan({ d, e }) {
+  let end = e.end ? e.end.slice(0, 10) : e.open ? today() : d;
+  const out = [d];
+  while (out.length < 14 && out[out.length - 1] < end) out.push(addDays(out[out.length - 1], 1));
+  return out;
+}
+const monsterDays = () => new Set(ofType("monster").flatMap(monsterSpan));
+// Each symptom keeps its own colour. Red is reserved for monster migraines.
+function colourOf(name) {
+  const k = name.trim().toLowerCase();
+  if (!(k in settings.colours)) {
+    const used = Object.values(settings.colours);
+    const free = [0, 1, 2, 3, 4, 5, 6].find(i => !used.includes(i));
+    settings.colours[k] = free === undefined ? 7 : free;
+  }
+  return "var(--c" + (settings.colours[k] % 8) + ")";
 }
 
-const mainButtons =
-  document.querySelectorAll(".main-button");
+/* ---------- tiny DOM helper (text is never treated as HTML) ---------- */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) el[k] = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k in el && k !== "list") el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  el.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+  return el;
+}
+const pressed = (el, on) => { el.setAttribute("aria-pressed", String(!!on)); return el; };
 
-mainButtons[0].onclick = function() {
-  addRecord("symptom");
-};
+/* ---------- state ---------- */
+let tab = "diary", selected = today(), month = new Date(), range = 6;
+month.setDate(1);
+const $ = id => document.getElementById(id), dlg = $("dlg");
 
-mainButtons[1].onclick = function() {
-  addRecord("medication");
-};
+function render() {
+  document.documentElement.dataset.theme = settings.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("theme").textContent = dark ? "Light screen" : "Dim screen";
+  $("theme").onclick = () => { settings.theme = dark ? "light" : "dark"; save(); };
+  // Browsers don't store data reliably for a page opened as a loose file.
+  const loose = !/^https?:$/.test(location.protocol);
+  $("storeWarn").hidden = storageOK && !loose;
+  if (loose) $("storeWarn").textContent = "This is a preview copy and may lose entries. Use the app at its web address for your real diary.";
+  $("tabs").replaceChildren(...[["diary", "Diary"], ["charts", "View charts"], ["backup", "Backup"]].map(([k, t]) =>
+    pressed(h("button", { onclick: () => { tab = k; render(); scrollTo(0, 0); } }, t), tab === k)));
+  $("view").replaceChildren(...({ diary, charts, backup })[tab]().filter(Boolean));
+}
 
-const originalRender = renderCalendar;
+/* ---------- diary ---------- */
+function altPlan() {
+  const a = settings.alt; if (!a) return null;
+  const taken = [...new Set(ofType("alt").map(x => x.d))].sort();
+  const last = taken[taken.length - 1];
+  const next = last ? addDays(last, a.every) : a.first;
+  const planned = new Set([next]);
+  if (next >= today()) for (let i = 1; i < 60; i++) planned.add(addDays(next, i * a.every));
+  return { taken: new Set(taken), last, next, planned };
+}
+function diary() {
+  const future = selected > today(), open = openMonster(), btn = (t, fn) => h("button", { onclick: fn, disabled: future }, t);
+  return [
+    open && h("div", { className: "card warn" },
+      h("h2", {}, "Monster migraine ongoing"),
+      h("p", { className: "muted" }, "Started " + nice(open.d) + (open.e.time ? " at " + open.e.time : "")),
+      h("div", { className: "seg" },
+        h("button", { onclick: () => quick("symptom", open) }, "Symptom"),
+        h("button", { onclick: () => quick("medication", open) }, "Medication"),
+        h("button", { onclick: () => quick("treatment", open) }, "Treatment"),
+        h("button", { className: "primary", onclick: () => { delete open.e.open; open.e.end = today() + "T" + nowTime(); save(); } }, "It's over"))),
+    calendar(),
+    h("h2", {}, nice(selected, { weekday: "long", day: "numeric", month: "long" })),
+    future && h("p", { className: "muted" }, "This day hasn't happened yet."),
+    h("div", { className: "actions" },
+      h("button", { className: "monster wide", disabled: future || (!!open && selected === today()), onclick: logMonster }, "Monster migraine"),
+      btn("Add symptom", () => entryForm("symptom")), btn("Add medication", () => entryForm("medication")),
+      btn("Add treatment", () => entryForm("treatment")), btn("Add trigger", () => entryForm("trigger")),
+      h("button", { onclick: dailyForm }, "Add daily medications"), h("button", { onclick: altForm }, "Medication reminder")),
+    altCard(future), dailyCard(future), dayList()
+  ];
+}
+function quick(type, open) { selected = today(); month = parse(selected); month.setDate(1); render(); entryForm(type, null, open.e.id); }
+function calendar() {
+  const y = month.getFullYear(), m = month.getMonth(), md = monsterDays(), plan = altPlan(), cells = [], seen = new Map();
+  for (let i = (new Date(y, m, 1).getDay() + 6) % 7; i > 0; i--) cells.push(h("div"));
+  for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) {
+    const d = y + "-" + p2(m + 1) + "-" + p2(n), syms = new Map();
+    (records[d] || []).filter(e => e.type === "symptom").forEach(e => { syms.set(e.name.toLowerCase(), e.name); seen.set(e.name.toLowerCase(), e.name); });
+    const took = plan && plan.taken.has(d), due = plan && !took && plan.planned.has(d);
+    const say = [nice(d, { day: "numeric", month: "long" }), md.has(d) && "monster migraine", ...syms.values(), took && settings.alt.name + " taken", due && settings.alt.name + " due"].filter(Boolean).join(", ");
+    cells.push(h("button", { className: "day" + (d === today() ? " today" : "") + (d === selected ? " selected" : "") + (md.has(d) ? " mon" : ""), "aria-label": say, onclick: () => { selected = d; render(); } },
+      String(n), h("span", { className: "dots" }, [...syms.values()].slice(0, 4).map(s => h("i", { className: "dot", style: "background:" + colourOf(s) }))),
+      h("span", { className: "mark" }, took ? "✓" : due ? "○" : "")));
+  }
+  const move = n => () => { month = new Date(y, m + n, 1); render(); };
+  return h("div", { className: "card" },
+    h("div", { className: "month" }, h("button", { onclick: move(-1), "aria-label": "Previous month" }, "❮"),
+      h("h2", { style: "margin:0" }, month.toLocaleDateString("en-GB", { month: "long", year: "numeric" })),
+      h("button", { onclick: move(1), "aria-label": "Next month" }, "❯")),
+    h("div", { className: "grid7" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => h("span", {}, x)), cells),
+    h("div", { className: "key" },
+      h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), "Monster"),
+      [...seen.values()].map(s => h("span", {}, h("i", { className: "dot", style: "background:" + colourOf(s) }), s)),
+      plan && h("span", {}, "✓ " + settings.alt.name + " taken"), plan && h("span", {}, "○ due")));
+}
+function logMonster() {
+  if (selected !== today()) return monsterForm();
+  add(selected, { type: "monster", name: "Monster migraine", time: nowTime(), severity: 10, open: true });
+  save(); scrollTo(0, 0);
+}
+function altCard(future) {
+  const a = settings.alt, plan = altPlan(); if (!a) return null;
+  const mine = (records[selected] || []).filter(e => e.type === "alt");
+  const status = plan.next < today() ? "Was due " + nice(plan.next) + ", not ticked yet" : plan.next === today() ? "Due today" : "Next due " + nice(plan.next);
+  return h("div", { className: "card" }, h("h2", {}, "Every " + (a.every === 2 ? "other day" : a.every + " days")),
+    h("label", { className: "check" }, h("input", { type: "checkbox", checked: mine.length > 0, disabled: future, onchange: ev => {
+      if (mine.length) { mine.forEach(e => remove(e.id)); return save(); }
+      const close = [...plan.taken].find(t => Math.abs(gap(t, selected)) < a.every);
+      if (close && !confirm(a.name + " is already ticked for " + nice(close) + ". Tick this day too?")) { ev.target.checked = false; return; }
+      add(selected, { type: "alt", name: a.name, time: selected === today() ? nowTime() : "" }); save();
+    } }), h("span", {}, a.name + " taken" + (mine[0] && mine[0].time ? " at " + mine[0].time : ""))),
+    h("p", { className: "muted", style: "margin:0" }, status));
+}
+function dailyCard(future) {
+  const list = settings.daily, day = (records[selected] || []).filter(e => e.type === "daily");
+  const shown = [...list, ...day.map(e => e.name).filter(n => !list.some(l => same(l, n)))];
+  if (!shown.length) return null;
+  const has = n => day.find(e => same(e.name, n)), tick = n => add(selected, { type: "daily", name: n, time: selected === today() ? nowTime() : "" });
+  return h("div", { className: "card" }, h("h2", {}, "Daily medications and supplements"),
+    shown.map(n => h("label", { className: "check" }, h("input", { type: "checkbox", checked: !!has(n), disabled: future, onchange: () => { has(n) ? remove(has(n).id) : tick(n); save(); } }),
+      h("span", {}, n + (has(n) && has(n).time ? " at " + has(n).time : "")))),
+    shown.some(n => !has(n)) && shown.length > 1 && h("button", { disabled: future, onclick: () => { shown.filter(n => !has(n)).forEach(tick); save(); } }, "Tick all"));
+}
+const LABEL = { symptom: "Symptom", medication: "Medication", treatment: "Treatment", trigger: "Possible trigger", monster: "Monster migraine", daily: "Daily medication", alt: "Regular medication" };
+function entryRow({ d, e }, tag) {
+  const canRate = e.type === "medication" || e.type === "treatment";
+  const facts = [LABEL[e.type], d !== selected && nice(d), e.time, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
+  return h("div", { className: "row" },
+    e.type === "symptom" && h("i", { className: "sw", style: "background:" + colourOf(e.name) }),
+    h("div", { className: "grow" }, h("div", {}, e.name), h("div", { className: "muted" }, facts),
+      canRate && h("div", { className: "seg", style: "margin-top:6px" }, h("span", { className: "muted" }, "Helped?"),
+        [["yes", "Yes"], ["bit", "A bit"], ["no", "No"]].map(([k, t]) => pressed(h("button", { onclick: () => { e.helped === k ? delete e.helped : e.helped = k; save(); } }, t), e.helped === k)))),
+    h("button", { className: "quiet", "aria-label": "Edit " + e.name, onclick: () => entryForm(e.type, { d, e }) }, "Edit"));
+}
+function dayList() {
+  const day = (records[selected] || []).map(e => ({ d: selected, e })), byTime = (a, b) => stamp(a.d, a.e) - stamp(b.d, b.e);
+  const monsters = day.filter(x => x.e.type === "monster").sort(byTime), ids = monsters.map(x => x.e.id);
+  const loose = day.filter(x => ["symptom", "medication", "treatment", "trigger"].includes(x.e.type) && !ids.includes(x.e.episode)).sort(byTime);
+  return h("div", { className: "card" }, h("h2", {}, "Recorded for this day"),
+    !monsters.length && !loose.length && h("p", { className: "muted", style: "margin:0" }, "No symptoms, treatments or triggers recorded."),
+    monsters.map(x => { const e = x.e, dur = e.end && new Date(e.end) - stamp(x.d, e);
+      return h("div", { className: "nested" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, "Monster migraine"),
+        h("div", { className: "muted" }, [e.time && "From " + e.time, e.severity && "Pain " + e.severity + "/10", e.open ? "Ongoing" : dur > 0 && e.time && "Lasted " + hours(dur)].filter(Boolean).join(" · "))),
+        h("button", { className: "quiet", "aria-label": "Edit monster migraine", onclick: () => monsterForm(x) }, "Edit")),
+        all().filter(y => y.e.episode === e.id).sort(byTime).map(y => entryRow(y)),
+        h("div", { className: "seg" }, ["symptom", "medication", "treatment"].map(t => h("button", { onclick: () => entryForm(t, null, e.id) }, "+ " + LABEL[t])))); }),
+    loose.map(x => entryRow(x, x.e.episode && find(x.e.episode) && "During monster migraine")));
+}
 
-renderCalendar = function() {
-  originalRender();
-  showRecords();
-};
+/* ---------- forms ---------- */
+function openDlg(title, body, onSave, onDelete) {
+  // Save runs on click rather than form submit, because some preview windows block submitting.
+  const go = () => { if (form.reportValidity() && onSave() !== false) { dlg.close(); save(); } };
+  const form = h("form", { onsubmit: ev => { ev.preventDefault(); go(); } },
+    h("h2", {}, title), body,
+    h("div", { className: "foot" }, h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"), h("button", { type: "button", className: "primary", onclick: go }, "Save"), h("button", { hidden: true })),
+    onDelete && h("button", { type: "button", className: "quiet", style: "width:100%;margin-top:8px", onclick: () => { if (confirm("Delete this?")) { onDelete(); dlg.close(); save(); } } }, "Delete"));
+  dlg.replaceChildren(form);
+  dlg.showModal();
+}
+const field = (label, input) => h("label", { className: "f" }, label, input);
+const scale = v => h("select", {}, h("option", { value: "" }, "Not recorded"), Array.from({ length: 10 }, (_, i) => h("option", { value: i + 1, selected: +v === i + 1 }, String(i + 1))));
+function entryForm(type, edit, episode) {
+  const e = edit ? edit.e : {}, known = names(type);
+  const name = h("input", { value: e.name || "", required: true, maxLength: 120, autocomplete: "off", placeholder: { symptom: "e.g. sweating", medication: "Name and dose", treatment: "What did you try?", trigger: "Event, food, or anything you suspect" }[type] });
+  const time = h("input", { type: "time", value: edit ? e.time || "" : selected === today() ? nowTime() : "" });
+  const sev = scale(e.severity), chips = h("div", { className: "chips" });
+  const drawChips = () => { const q = name.value.trim().toLowerCase();
+    chips.replaceChildren(...known.filter(n => n.toLowerCase() !== q && n.toLowerCase().includes(q)).slice(0, 8).map(n => h("button", { type: "button", onclick: () => { name.value = n; drawChips(); } }, n))); };
+  name.oninput = drawChips; drawChips();
+  const near = ofType("monster").filter(x => x.e.id === (episode || e.episode) || x.e.open && selected === today() || monsterSpan(x).includes(edit ? edit.d : selected));
+  const link = h("select", {}, h("option", { value: "" }, "No"), near.map(x => h("option", { value: x.e.id, selected: edit ? e.episode === x.e.id : episode ? episode === x.e.id : !!x.e.open }, "Yes, " + nice(x.d) + (x.e.time ? " " + x.e.time : ""))));
+  let colour = null, picks = null;
+  if (type === "symptom" && edit) { colourOf(e.name); colour = settings.colours[e.name.trim().toLowerCase()];
+    const CN = ["Blue", "Orange", "Aqua", "Yellow", "Pink", "Green", "Violet", "Grey"];
+    picks = h("select", {}, CN.map((c, i) => h("option", { value: i, selected: i === colour }, c))); }
+  openDlg((edit ? "Edit " : "Add ") + (type === "trigger" ? "trigger" : LABEL[type].toLowerCase()), [
+    field("Name", name), chips, field("Time", time), type === "symptom" && field("How bad, out of 10 (optional)", sev),
+    picks && field("Colour for this symptom", picks), type !== "trigger" && near.length > 0 && field("Part of a monster migraine?", link)
+  ].filter(Boolean), () => {
+    let n = name.value.trim(); if (!n) return false;
+    n = known.find(k => same(k, n)) || n;
+    const v = { ...e, type, name: n, time: time.value };
+    if (type === "symptom") { sev.value ? v.severity = +sev.value : delete v.severity; if (picks) settings.colours[n.toLowerCase()] = +picks.value; else colourOf(n); }
+    if (type !== "trigger") link.value ? v.episode = link.value : delete v.episode;
+    if (edit) { Object.keys(e).forEach(k => delete e[k]); Object.assign(e, v); } else add(selected, v);
+  }, edit && (() => remove(e.id)));
+}
+function monsterForm(edit) {
+  const e = edit ? edit.e : {}, d = edit ? edit.d : selected;
+  const time = h("input", { type: "time", value: e.time || "" }), sev = scale(e.severity || (edit ? "" : 10));
+  const end = h("input", { type: "datetime-local", value: e.end || "", min: d + "T00:00" });
+  openDlg("Monster migraine, " + nice(d), [field("Started", time), field("Ended (optional)", end), field("Pain out of 10", sev)], () => {
+    if (end.value && new Date(end.value) < new Date(d + "T" + (time.value || "00:00"))) { alert("The end is before the start."); return false; }
+    const t = edit ? e : { type: "monster", name: "Monster migraine" };
+    t.time = time.value; sev.value ? t.severity = +sev.value : delete t.severity;
+    if (end.value) { t.end = end.value; delete t.open; } else delete t.end;
+    if (!edit) add(d, t);
+  }, edit && (() => remove(e.id)));
+}
+function dailyForm() {
+  const list = [...settings.daily], box = h("div"), input = h("input", { placeholder: "e.g. magnesium", maxLength: 120, autocomplete: "off" });
+  const put = () => { const n = input.value.trim(); if (n && !list.some(l => same(l, n))) list.push(n); input.value = ""; draw(); };
+  const draw = () => box.replaceChildren(...list.map((n, i) => h("div", { className: "row" }, h("span", { className: "grow" }, n), h("button", { type: "button", className: "quiet", "aria-label": "Remove " + n, onclick: () => { list.splice(i, 1); draw(); } }, "Remove"))));
+  draw();
+  openDlg("Daily medications and supplements", [h("p", { className: "muted" }, "Set these up once, then tick them off each day."), box, field("Add one", input), h("button", { type: "button", style: "width:100%;margin-bottom:12px", onclick: put }, "Add to list")],
+    () => { put(); settings.daily = list; });
+}
+function altForm() {
+  const a = settings.alt || {}, plan = altPlan();
+  const name = h("input", { value: a.name || "", required: true, maxLength: 120, autocomplete: "off", placeholder: "Medication name" });
+  const every = h("select", {}, [2, 3, 4, 5, 6, 7].map(n => h("option", { value: n, selected: (a.every || 2) === n }, n === 2 ? "Every other day" : "Every " + n + " days")));
+  const first = h("input", { type: "date", value: a.first || today(), required: true }), time = h("input", { type: "time", value: a.time || "09:00", required: true });
+  const start = () => plan && plan.next > today() ? plan.next : a.name ? today() : first.value;
+  const flat = (d, t) => d.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+  const later = t => { const [H, M] = t.split(":").map(Number), n = Math.min(H * 60 + M + 5, 1439); return p2(Math.floor(n / 60)) + ":" + p2(n % 60); };
+  // The calendar event has a neutral title, so the medication name stays in this app.
+  const google = () => window.open("https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: "Medication reminder", dates: flat(start(), time.value) + "/" + flat(start(), later(time.value)), recur: "RRULE:FREQ=DAILY;INTERVAL=" + every.value }), "_blank", "noopener");
+  const ics = () => download("medication-reminder.ics", "text/calendar", ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Migraine Tracker//EN", "BEGIN:VEVENT", "UID:" + newId() + "@migraine-tracker", "DTSTAMP:" + new Date().toISOString().replace(/[-:]|\.\d+/g, ""), "DTSTART:" + flat(start(), time.value), "DTEND:" + flat(start(), later(time.value)), "RRULE:FREQ=DAILY;INTERVAL=" + every.value, "SUMMARY:Medication reminder", "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Medication reminder", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n"));
+  openDlg("Medication reminder", [field("Medication", name), field("How often", every), field("First dose due", first), field("Reminder time", time),
+    h("p", { className: "muted" }, "This app can't alert you while it's closed, so put the alert in your phone's calendar. It repeats on fixed dates: if you take a dose on a different day, update the calendar too."),
+    h("div", { className: "foot", style: "margin-bottom:12px" }, h("button", { type: "button", onclick: google }, "Google Calendar"), h("button", { type: "button", onclick: ics }, "Other calendar"))],
+    () => { if (!name.value.trim() || !isDate(first.value)) return false; settings.alt = { name: name.value.trim(), every: +every.value, first: first.value, time: time.value }; },
+    settings.alt && (() => { settings.alt = null; }));
+}
 
-renderCalendar();
+/* ---------- charts ---------- */
+function charts() {
+  const now = new Date(), months = Array.from({ length: range }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - range + 1 + i, 1); return { k: ymd(d).slice(0, 7), t: d.toLocaleDateString("en-GB", { month: range > 6 ? "narrow" : "short" }), full: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) }; });
+  const from = months[0].k + "-01", inRange = x => x.d >= from && x.d <= today();
+  const md = new Set([...monsterDays()].filter(d => d >= from && d <= today())), sd = new Set(ofType("symptom").filter(inRange).map(x => x.d).filter(d => !md.has(d)));
+  const count = (set, k) => [...set].filter(d => d.startsWith(k)).length;
+  const picker = h("div", { className: "seg", style: "margin-bottom:14px" }, [3, 6, 12].map(n => pressed(h("button", { onclick: () => { range = n; render(); } }, n + " months"), range === n)));
+  if (!all().length) return [picker, h("div", { className: "card" }, "Your charts will appear here once you've recorded something.")];
+
+  const bars = (rows, colours, height) => { const max = Math.max(1, ...rows.map(r => r.reduce((a, b) => a + b, 0)));
+    return h("div", { className: "bars" }, rows.map((r, i) => { const sum = r.reduce((a, b) => a + b, 0);
+      return h("div", { className: "col", title: months[i].full + ": " + r.join(" + ") + " days" }, h("div", { className: "stack", style: "height:" + (height + 20) + "px" }, h("span", {}, sum ? String(sum) : ""), r.map((v, j) => v > 0 && h("i", { style: "height:" + Math.max(4, v / max * height) + "px;background:" + colours[j] }))), months[i].t); })); };
+
+  const rows = months.map(m => [count(md, m.k), count(sd, m.k)]);
+  const overview = h("div", { className: "card" }, h("h2", {}, "Migraine and symptom days"), bars(rows, ["var(--monster)", "var(--other)"], 130),
+    h("div", { className: "key" }, h("span", {}, h("i", { className: "sw", style: "background:var(--monster)" }), "Monster migraine"), h("span", {}, h("i", { className: "sw", style: "background:var(--other)" }), "Other symptom days")),
+    h("details", {}, h("summary", {}, "Show as a table"), h("table", {}, h("tr", {}, h("th", {}, "Month"), h("th", {}, "Monster"), h("th", {}, "Other symptoms")), months.map((m, i) => h("tr", {}, h("td", {}, m.full), h("td", {}, String(rows[i][0])), h("td", {}, String(rows[i][1])))))));
+
+  const symRows = names("symptom").map(n => { const xs = ofType("symptom").filter(x => inRange(x) && same(x.e.name, n)), days = new Set(xs.map(x => x.d)); return { n, days, m: [...days].filter(d => md.has(d)).length }; }).filter(r => r.days.size).sort((a, b) => b.days.size - a.days.size);
+  const symptoms = h("div", { className: "card" }, h("h2", {}, "Each symptom"), !symRows.length && h("p", { className: "muted" }, "No symptoms in this period."),
+    symRows.map(r => h("div", { style: "margin-bottom:20px" }, h("h3", {}, h("i", { className: "sw", style: "margin-right:8px;background:" + colourOf(r.n) }), r.n),
+      h("p", { className: "muted" }, plural(r.days.size, "day") + ", " + r.m + " with a monster migraine"), bars(months.map(m => [count(r.days, m.k)]), [colourOf(r.n)], 48))));
+
+  // Triggers: how often did something start within 48 hours, compared with any ordinary day?
+  const H48 = 48 * 36e5, starts = ofType("monster").map(x => stamp(x.d, x.e)), symT = ofType("symptom").map(x => stamp(x.d, x.e));
+  const hit = (t, list) => list.some(s => s - t >= 0 && s - t <= H48), done = t => Date.now() - t >= H48;
+  const base = []; for (let d = all()[0].d > from ? all()[0].d : from; done(parse(d)); d = addDays(d, 1)) base.push(parse(d));
+  const pct = (a, b) => Math.round(a / b * 100) + "%";
+  const trig = names("trigger").map(n => { const ts = ofType("trigger").filter(x => inRange(x) && same(x.e.name, n)).map(x => stamp(x.d, x.e)).filter(t => done(t) || hit(t, starts)); return { n, t: ts.length, m: ts.filter(t => hit(t, starts)).length, s: ts.filter(t => hit(t, symT)).length }; }).filter(r => r.t).sort((a, b) => b.m / b.t - a.m / a.t);
+  const triggers = h("div", { className: "card" }, h("h2", {}, "Possible triggers"),
+    !trig.length ? h("p", { className: "muted" }, "Triggers appear here two days after you record them, so there's time to see what followed.") : [
+      h("p", { className: "muted" }, "What started in the 48 hours after each one." + (base.length >= 14 ? " For comparison, a monster migraine followed " + pct(base.filter(t => hit(t, starts)).length, base.length) + " of all days." : "")),
+      trig.map(r => h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, "Monster migraine: " + r.m + " of " + r.t + " times" + (r.t >= 5 ? " (" + pct(r.m, r.t) + ")" : "")), h("div", { className: "muted" }, "Any symptom: " + r.s + " of " + r.t + (r.t < 5 ? " · Too few to show a pattern yet" : "")))))]);
+
+  const cure = ["medication", "treatment"].flatMap(type => names(type).map(n => { const xs = ofType(type).filter(x => inRange(x) && same(x.e.name, n)), c = k => xs.filter(x => x.e.helped === k).length;
+    return { n, type, uses: xs.length, days: new Set(xs.map(x => x.d)).size, mon: new Set(xs.map(x => x.e.episode).filter(Boolean)).size, yes: c("yes"), bit: c("bit"), no: c("no") }; })).filter(r => r.uses).sort((a, b) => b.uses - a.uses);
+  const lens = ofType("monster").filter(x => inRange(x) && x.e.end && x.e.time).map(x => new Date(x.e.end) - stamp(x.d, x.e)).filter(v => v > 0);
+  const treatments = h("div", { className: "card" }, h("h2", {}, "Medications and treatments"),
+    lens.length > 0 && h("p", { className: "muted" }, "Average monster migraine: " + hours(lens.reduce((a, b) => a + b) / lens.length) + ", from " + lens.length + " with an end time."),
+    !cure.length && h("p", { className: "muted" }, "Nothing recorded in this period."),
+    cure.map(r => { const rated = r.yes + r.bit + r.no; return h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, rated ? "Helped " + r.yes + ", a bit " + r.bit + ", no " + r.no : "Not rated yet"), h("div", { className: "muted" }, LABEL[r.type] + " · used on " + plural(r.days, "day") + (r.mon ? " · " + plural(r.mon, "monster migraine") : "")))); }));
+  return [picker, overview, symptoms, triggers, treatments, h("p", { className: "muted" }, "These are counts, not proof of a cause. They're a starting point to discuss with your GP or migraine nurse.")];
+}
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+/* ---------- backup ---------- */
+function download(name, type, text) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function csv() {
+  const cell = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+  const out = [["Date", "Time", "Type", "Name", "Out of 10", "Ended", "Helped", "During monster migraine"]];
+  all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.name, e.severity, e.end && e.end.replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], e.episode ? "Yes" : ""]));
+  return "\ufeff" + out.map(r => r.map(cell).join(",")).join("\r\n");
+}
+function backup() {
+  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+    try {
+      const data = JSON.parse(await file.files[0].text());
+      if (!isObj(data) || data.app !== "migraine-tracker" || !isObj(data.records)) throw 0;
+      const inc = cleanRecords(data.records), have = new Set(all().map(x => x.e.id)); let n = 0;
+      for (const [d, list] of Object.entries(inc)) list.forEach(e => { if (!have.has(e.id)) { add(d, e); n++; } });
+      if (isObj(data.settings)) { const s = data.settings; settings.alt = settings.alt || s.alt; settings.colours = { ...s.colours, ...settings.colours };
+        (Array.isArray(s.daily) ? s.daily : []).forEach(x => { if (typeof x === "string" && !settings.daily.some(y => same(x, y))) settings.daily.push(x); }); tidySettings(); }
+      save(); alert(plural(n, "entry").replace("entrys", "entries") + " restored.");
+    } catch (e) { alert("That file isn't a Migraine Tracker backup."); }
+    file.value = "";
+  } });
+  return [h("div", { className: "card" }, h("h2", {}, "Backup"),
+    h("p", {}, "Your entries are only on this device, in this browser. Clearing your browsing data deletes them, so save a backup regularly."),
+    h("p", { className: "muted" }, settings.backedUp ? "Last backup: " + nice(settings.backedUp, { day: "numeric", month: "long", year: "numeric" }) : "No backup saved yet."),
+    h("div", { style: "display:grid;gap:8px" }, h("button", { className: "primary", onclick: () => { settings.backedUp = today(); download("migraine-backup-" + today() + ".json", "application/json", JSON.stringify({ app: "migraine-tracker", version: 2, records, settings }, null, 1)); save(); } }, "Save a backup"),
+      h("button", { onclick: () => file.click() }, "Restore from a backup"), file)),
+    h("div", { className: "card" }, h("h2", {}, "Spreadsheet"), h("p", {}, "Everything you've recorded, in date order, to print or show your GP."), h("button", { onclick: () => download("migraine-diary-" + today() + ".csv", "text/csv", csv()) }, "Download spreadsheet"))];
+}
+
+load();
+render();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 </script>
 </body>
 </html>
