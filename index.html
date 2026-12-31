@@ -254,7 +254,7 @@ function diary() {
       btn("Add symptom", () => entryForm("symptom")), btn("Add medication", () => entryForm("medication")),
       btn("Add treatment", () => entryForm("treatment")), btn("Add trigger", () => entryForm("trigger")),
       h("button", { onclick: dailyForm }, "Add daily medications"), h("button", { onclick: altForm }, "Medication reminder")),
-    altCard(future), dailyCard(future), dayList()
+    dayList(), altCard(future), dailyCard(future)
   ];
 }
 function quick(type, open) { selected = today(); month = parse(selected); month.setDate(1); render(); entryForm(type, null, open.e.id); }
