@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .row { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
 .row:first-of-type { border-top:0; }
 .row .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
-.nested { border-left:4px solid var(--monster); padding-left:12px; margin:4px 0 10px; }
+.mbox { border-left:5px solid var(--monster); }
 .group { margin:0 0 18px; } .group h3 { color:var(--muted); padding-bottom:4px; border-bottom:2px solid var(--line); }
 .seg { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .seg button { padding:6px 12px; }
@@ -255,7 +255,7 @@ function diary() {
       btn("Add symptom", () => entryForm("symptom")), btn("Add medication", () => entryForm("medication")),
       btn("Add treatment", () => entryForm("treatment")), btn("Add trigger", () => entryForm("trigger")),
       h("button", { onclick: dailyForm }, "Add daily medications"), h("button", { onclick: altForm }, "Medication reminder")),
-    dayList(), altCard(future), dailyCard(future)
+    ...dayList().flat(Infinity), altCard(future), dailyCard(future)
   ];
 }
 function quick(type, open) { selected = today(); month = parse(selected); month.setDate(1); render(); entryForm(type, null, open.e.id); }
@@ -323,23 +323,23 @@ function entryRow({ d, e }, tag) {
 }
 // Entries are grouped by kind, and in time order within each group.
 const GROUPS = [["symptom", "Symptoms"], ["treatment", "Treatments"], ["medication", "Medications"], ["trigger", "Possible triggers"]];
-function grouped(list, tag) {
+function grouped(list, boxed, tag) {
   return GROUPS.map(([type, title]) => { const xs = list.filter(x => x.e.type === type);
-    return xs.length > 0 && h("section", { className: "group" }, h("h3", {}, title), xs.map(x => entryRow(x, tag && tag(x)))); });
+    return xs.length > 0 && h("section", { className: boxed ? "card" : "group" }, h(boxed ? "h2" : "h3", {}, title), xs.map(x => entryRow(x, tag && tag(x)))); });
 }
 function dayList() {
   const day = (records[selected] || []).map(e => ({ d: selected, e })), byTime = (a, b) => stamp(a.d, a.e) - stamp(b.d, b.e);
   const monsters = day.filter(x => x.e.type === "monster").sort(byTime), ids = monsters.map(x => x.e.id);
   const loose = day.filter(x => ["symptom", "medication", "treatment", "trigger"].includes(x.e.type) && !ids.includes(x.e.episode)).sort(byTime);
-  return h("div", { className: "card" }, h("h2", {}, "Recorded for this day"),
-    !monsters.length && !loose.length && h("p", { className: "muted", style: "margin:0" }, "No symptoms, treatments or triggers recorded."),
+  return [
+    !monsters.length && !loose.length && h("div", { className: "card muted" }, "No symptoms, treatments or triggers recorded."),
     monsters.map(x => { const e = x.e, dur = e.end && new Date(e.end) - stamp(x.d, e);
-      return h("div", { className: "nested" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, "Monster migraine"),
+      return h("div", { className: "card mbox" }, h("div", { className: "row" }, h("div", { className: "grow" }, h("h2", { style: "margin:0" }, "Monster migraine"),
         h("div", { className: "muted" }, [e.time && "From " + e.time, e.severity && "Pain " + e.severity + "/10", e.open ? "Ongoing" : dur > 0 && e.time && "Lasted " + hours(dur)].filter(Boolean).join(" · "))),
         h("button", { className: "quiet", "aria-label": "Edit monster migraine", onclick: () => monsterForm(x) }, "Edit")),
         grouped(all().filter(y => y.e.episode === e.id).sort(byTime)),
         h("div", { className: "seg" }, ["symptom", "medication", "treatment"].map(t => h("button", { onclick: () => entryForm(t, null, e.id) }, "+ " + LABEL[t])))); }),
-    grouped(loose, x => x.e.episode && find(x.e.episode) && "During monster migraine"));
+    grouped(loose, true, x => x.e.episode && find(x.e.episode) && "During monster migraine")];
 }
 
 /* ---------- forms ---------- */
