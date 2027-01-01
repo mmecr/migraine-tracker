@@ -13,14 +13,14 @@
   color-scheme: light;
   --bg:#eceff2; --card:#fafbfc; --soft:#e3e8ed; --line:#ccd4dc;
   --text:#26303a; --muted:#56626e; --accent:#3f6285; --on-accent:#fff;
-  --monster:#b3343f; --on-monster:#fff; --other:#7d93a8;
+  --active:#1c8a3c; --gone:#9aa2aa; --monster:#b3343f; --on-monster:#fff; --other:#7d93a8;
   --c0:#257de0; --c1:#f47230; --c2:#00b894; --c3:#f2a600; --c4:#ee7fac; --c5:#008a17; --c6:#6a4ce2; --c7:#8a8f95;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg:#121518; --card:#1a1e22; --soft:#262c32; --line:#38414a;
   --text:#cfd5db; --muted:#98a3ae; --accent:#7fa3c7; --on-accent:#101418;
-  --monster:#c94f5a; --on-monster:#fff; --other:#6f8599;
+  --active:#3fc46b; --gone:#6d757d; --monster:#c94f5a; --on-monster:#fff; --other:#6f8599;
   --c0:#338ced; --c1:#e76624; --c2:#00a888; --c3:#d28e05; --c4:#e24d8b; --c5:#0aac23; --c6:#9887ef; --c7:#8a8f95;
 }
 * { box-sizing:border-box; }
@@ -61,6 +61,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .row .grow { flex:1; min-width:0; overflow-wrap:anywhere; }
 .mbox { border-left:5px solid var(--monster); }
 .group { margin:0 0 18px; } .group h3 { color:var(--muted); padding-bottom:4px; border-bottom:2px solid var(--line); }
+fieldset { border:1px solid var(--line); border-radius:9px; margin:0 0 14px; padding:6px 12px 10px; } legend { font-size:14px; color:var(--muted); padding:0 4px; }
+.relief { padding:8px 0; border-top:1px solid var(--line); } .relief:first-of-type { border-top:0; } .relief .seg { margin-top:6px; }
+.when { display:inline-flex; align-items:center; gap:6px; font-size:14px; color:var(--muted); } .when input { min-height:44px; padding:6px 8px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--text); }
+.state { width:14px; height:14px; border-radius:50%; flex:none; border:2px solid var(--gone); } .state.active { background:var(--active); border-color:var(--active); } .state.gone { background:var(--gone); }
 .seg { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .seg button { padding:6px 12px; }
 .check { display:flex; align-items:center; gap:12px; min-height:46px; }
@@ -145,6 +149,7 @@ let noticeTimer;
 function notice(text) { $("notice").textContent = text; $("notice").hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { $("notice").hidden = true; }, 4000); }
 const TYPES = ["symptom", "medication", "treatment", "trigger", "monster", "daily", "alt"];
 const isDate = s => typeof s === "string" && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(new Date(s + "T12:00"));
+const isMoment = s => typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) && !isNaN(new Date(s));
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 function cleanRecords(raw) {
   const out = {};
@@ -152,6 +157,10 @@ function cleanRecords(raw) {
   for (const [d, list] of Object.entries(raw)) {
     if (!isDate(d) || !Array.isArray(list)) continue;
     const ok = list.filter(e => isObj(e) && TYPES.includes(e.type) && typeof e.name === "string").map(e => ({ ...e, id: String(e.id || newId()) }));
+    ok.forEach(e => {
+      if ("relief" in e) { e.relief = (Array.isArray(e.relief) ? e.relief : []).filter(x => isObj(x) && x.id && ["gone", "eased"].includes(x.result)).map(x => ({ id: String(x.id), result: x.result, at: isMoment(x.at) ? x.at : "" })); if (!e.relief.length) delete e.relief; }
+      if ("gone" in e && !isMoment(e.gone)) delete e.gone;
+    });
     if (ok.length) out[d] = ok;
   }
   return out;
@@ -178,7 +187,7 @@ function add(d, e) { (records[d] = records[d] || []).push({ id: newId(), ...e })
 function remove(id) {
   for (const d of Object.keys(records)) {
     records[d] = records[d].filter(e => e.id !== id);
-    records[d].forEach(e => { if (e.episode === id) delete e.episode; });
+    records[d].forEach(e => { if (e.episode === id) delete e.episode; if (e.relief && !(e.relief = e.relief.filter(x => x.id !== id)).length) delete e.relief; });
     if (!records[d].length) delete records[d];
   }
 }
@@ -334,15 +343,77 @@ function dailyCard(future) {
       h("span", {}, n + (has(n) && has(n).time ? " at " + has(n).time : "")))),
     shown.some(n => !has(n)) && shown.length > 1 && h("button", { disabled: future, onclick: () => { shown.filter(n => !has(n)).forEach(tick); save(); } }, "Tick all"));
 }
+/* What a treatment or medication did. Stored on the treatment as relief: [{ id of the symptom entry, result, at }]. */
+const canHelp = type => type === "medication" || type === "treatment";
+const moment = () => today() + "T" + nowTime();
+const sayAt = at => at ? " at " + at.slice(11) + (at.slice(0, 10) !== selected ? ", " + nice(at.slice(0, 10)) : "") : "";
+const reliefOf = id => all().flatMap(x => (x.e.relief || []).filter(y => y.id === id).map(y => ({ by: x.e.name, result: y.result, at: y.at, when: y.at ? new Date(y.at) : stamp(x.d, x.e) })));
+function goneInfo(e) {
+  const ends = reliefOf(e.id).filter(x => x.result === "gone");
+  if (e.gone) ends.push({ by: "", at: e.gone, when: new Date(e.gone) });
+  return ends.sort((a, b) => a.when - b.when)[0] || null;
+}
+// Active means still going: recorded today or within 24 hours, and not marked as gone.
+const symptomState = (d, e) => goneInfo(e) ? "gone" : d === today() || Date.now() - stamp(d, e) < 864e5 ? "active" : "unknown";
+function symptomsFor(d, time, episode, relief) {
+  const at = stamp(d, { time }), linked = new Set((relief || []).map(x => x.id));
+  return ofType("symptom").filter(x => {
+    if (linked.has(x.e.id)) return true;
+    const end = goneInfo(x.e), ago = at - stamp(x.d, x.e);
+    if (end && time && end.when < at) return false;
+    return x.d === d || (episode && x.e.episode === episode) || (ago >= 0 && ago <= 864e5);
+  }).sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e));
+}
+function reliefPicker(d, startTime, relief, episode) {
+  const rows = symptomsFor(d, startTime, episode, relief).map(x => {
+    const was = (relief || []).find(y => y.id === x.e.id), row = { id: x.e.id, name: x.e.name, result: was ? was.result : "" };
+    row.time = h("input", { type: "time", value: was ? was.at.slice(11) : "", "aria-label": "Time " + x.e.name + " changed" });
+    const when = h("label", { className: "when" }, "When?", row.time);
+    const btns = [["eased", "Eased"], ["gone", "Gone"]].map(([k, t]) => h("button", { type: "button", "aria-label": x.e.name + " " + k, onclick: () => {
+      row.result = row.result === k ? "" : k; if (row.result && !row.time.value && d === today()) row.time.value = nowTime(); draw(); } }, t));
+    const draw = () => { pressed(btns[0], row.result === "eased"); pressed(btns[1], row.result === "gone"); when.hidden = !row.result; };
+    draw();
+    row.el = h("div", { className: "relief" }, h("div", {}, x.e.name, h("span", { className: "muted" }, " " + [x.d !== d && nice(x.d), x.e.time].filter(Boolean).join(" "))), h("div", { className: "seg" }, btns, when));
+    return row;
+  });
+  return {
+    el: h("fieldset", {}, h("legend", {}, "Which symptoms did it help?"), rows.length ? rows.map(x => x.el) : h("p", { className: "muted", style: "margin:0" }, "No active symptoms to choose from. Add the symptom first, then tap Which symptoms? on this entry.")),
+    // Returns null if a time can't be right. A time earlier than the treatment means after midnight.
+    value: start => { const out = [];
+      for (const x of rows) { if (!x.result) continue;
+        const t = x.time.value, at = t ? (start && t < start ? addDays(d, 1) : d) + "T" + t : "";
+        if (at && at > moment()) { alert("Check the time for " + x.name + ". It's either in the future or before you took this."); return null; }
+        out.push({ id: x.id, result: x.result, at }); }
+      return out; }
+  };
+}
+function setRelief(e, list) {
+  if (!list.length) { delete e.relief; return; }
+  e.relief = list;
+  if (e.helped !== "yes" && e.helped !== "bit") e.helped = list.some(x => x.result === "gone") ? "yes" : "bit";
+}
+function reliefForm({ d, e }) {
+  const pick = reliefPicker(d, e.time, e.relief, e.episode);
+  openDlg(e.name, [pick.el], () => { const list = pick.value(e.time); if (!list) return false; setRelief(e, list); });
+}
+const reliefLines = e => (e.relief || []).map(x => { const f = find(x.id); return f && f.e.name + " " + x.result + sayAt(x.at); }).filter(Boolean);
 const LABEL = { symptom: "Symptom", medication: "Medication", treatment: "Treatment", trigger: "Possible trigger", get monster() { return ep(); }, daily: "Daily medication", alt: "Regular medication" };
 function entryRow({ d, e }, tag) {
-  const canRate = e.type === "medication" || e.type === "treatment";
-  const facts = [d !== selected && nice(d), e.time, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
+  const canRate = canHelp(e.type), sym = e.type === "symptom", state = sym && symptomState(d, e), end = sym && goneInfo(e);
+  const word = sym && { active: "Active", gone: "Gone" + (end ? sayAt(end.at) : ""), unknown: "End not recorded" }[state];
+  const facts = [d !== selected && nice(d), e.time, word, e.severity && e.severity + "/10", tag].filter(Boolean).join(" · ");
   return h("div", { className: "row" },
-    e.type === "symptom" && h("i", { className: "sw", style: "background:" + colourOf(e.name) }),
+    sym && h("i", { className: "state " + state }),
     h("div", { className: "grow" }, h("div", {}, e.name), h("div", { className: "muted" }, facts),
+      end && end.by && h("div", { className: "muted" }, "Helped by: " + end.by),
+      sym && reliefOf(e.id).filter(x => x.result === "eased").map(x => h("div", { className: "muted" }, "Eased by: " + x.by + sayAt(x.at))),
+      state === "active" && h("button", { style: "margin-top:6px;padding:6px 12px", "aria-label": "Mark " + e.name + " as gone", onclick: () => { e.gone = moment(); save(); } }, "Mark as gone"),
       canRate && h("div", { className: "seg", style: "margin-top:6px" }, h("span", { className: "muted" }, "Helped?"),
-        [["yes", "Yes"], ["bit", "A bit"], ["no", "No"]].map(([k, t]) => pressed(h("button", { onclick: () => { e.helped === k ? delete e.helped : e.helped = k; save(); } }, t), e.helped === k)))),
+        [["yes", "Yes"], ["bit", "A bit"], ["no", "No"]].map(([k, t]) => pressed(h("button", { onclick: () => {
+          if (k === "no" && e.relief) { if (!confirm("This will clear the symptoms it helped. Continue?")) return; delete e.relief; }
+          e.helped === k ? delete e.helped : e.helped = k; save(); } }, t), e.helped === k))),
+      reliefLines(e).map(t => h("div", { style: "margin-top:6px" }, t)),
+      canRate && e.helped !== "no" && h("button", { style: "margin-top:6px", onclick: () => reliefForm({ d, e }) }, e.relief ? "Change symptoms" : "Which symptoms?")),
     h("button", { className: "quiet", "aria-label": "Edit " + e.name, onclick: () => entryForm(e.type, { d, e }) }, "Edit"));
 }
 // Entries are grouped by kind, and in time order within each group.
@@ -389,19 +460,24 @@ function entryForm(type, edit, episode) {
   name.oninput = drawChips; drawChips();
   const near = ofType("monster").filter(x => x.e.id === (episode || e.episode) || x.e.open && selected === today() || monsterSpan(x).includes(edit ? edit.d : selected));
   const link = h("select", {}, h("option", { value: "" }, "No"), near.map(x => h("option", { value: x.e.id, selected: edit ? e.episode === x.e.id : episode ? episode === x.e.id : !!x.e.open }, "Yes, " + nice(x.d) + (x.e.time ? " " + x.e.time : ""))));
+  const pick = canHelp(type) ? reliefPicker(edit ? edit.d : selected, time.value, e.relief, link.value) : null;
   let colour = null, picks = null;
   if (type === "symptom" && edit) { colourOf(e.name); colour = settings.colours[e.name.trim().toLowerCase()];
     const CN = ["Blue", "Orange", "Aqua", "Yellow", "Pink", "Green", "Violet", "Grey"];
     picks = h("select", {}, CN.map((c, i) => h("option", { value: i, selected: i === colour }, c))); }
+  const gone = type === "symptom" && edit ? h("input", { type: "datetime-local", value: e.gone || "" }) : null;
   openDlg((edit ? "Edit " : "Add ") + (type === "trigger" ? "trigger" : LABEL[type].toLowerCase()), [
     field("Name", name), chips, field("Time", time), type === "symptom" && field("How bad, out of 10 (optional)", sev),
-    picks && field("Colour for this symptom", picks), type !== "trigger" && near.length > 0 && field("Link to " + epl() + "?", link)
+    gone && field("Went away by itself (optional)", gone), picks && field("Colour in the calendar and charts", picks), type !== "trigger" && near.length > 0 && field("Link to " + epl() + "?", link),
+    pick && pick.el
   ].filter(Boolean), () => {
     let n = name.value.trim(); if (!n) return false;
     n = known.find(k => same(k, n)) || n;
     const v = { ...e, type, name: n, time: time.value };
     if (type === "symptom") { sev.value ? v.severity = +sev.value : delete v.severity; if (picks) settings.colours[n.toLowerCase()] = +picks.value; else colourOf(n); }
     if (type !== "trigger") link.value ? v.episode = link.value : delete v.episode;
+    if (pick) { const list = pick.value(time.value); if (!list) return false; setRelief(v, list); }
+    if (gone) { if (gone.value && (gone.value > moment() || gone.value < edit.d + "T" + (time.value || "00:00"))) { alert("Check when it went away. It's either in the future or before it started."); return false; } gone.value ? v.gone = gone.value : delete v.gone; }
     if (edit) { Object.keys(e).forEach(k => delete e[k]); Object.assign(e, v); } else add(selected, v);
   }, edit && (() => remove(e.id)));
 }
@@ -444,6 +520,16 @@ function altForm() {
 }
 
 /* ---------- charts ---------- */
+function reliefStats(xs) {
+  const m = new Map();
+  xs.forEach(({ d, e }) => (e.relief || []).forEach(y => {
+    const f = find(y.id); if (!f) return;
+    const k = f.e.name.trim().toLowerCase(), v = m.get(k) || { name: f.e.name, gone: 0, eased: 0, waits: [] }; v[y.result]++;
+    if (e.time && y.at) { const w = new Date(y.at) - stamp(d, e); if (w >= 0) v.waits.push(w); }
+    m.set(k, v);
+  }));
+  return [...m.values()].sort((a, b) => b.gone + b.eased - a.gone - a.eased).map(v => v.name + ": " + [v.gone && "gone " + plural(v.gone, "time"), v.eased && "eased " + plural(v.eased, "time")].filter(Boolean).join(", ") + (v.waits.length ? ", after about " + hours(v.waits.reduce((a, b) => a + b) / v.waits.length) : ""));
+}
 function charts() {
   const now = new Date(), months = Array.from({ length: range }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - range + 1 + i, 1); return { k: ymd(d).slice(0, 7), t: d.toLocaleDateString("en-GB", { month: range > 6 ? "narrow" : "short" }), full: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) }; });
   const from = months[0].k + "-01", inRange = x => x.d >= from && x.d <= today();
@@ -478,12 +564,12 @@ function charts() {
       trig.map(r => h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, ep() + ": " + r.m + " of " + r.t + " times" + (r.t >= 5 ? " (" + pct(r.m, r.t) + ")" : "")), h("div", { className: "muted" }, "Any symptom: " + r.s + " of " + r.t + (r.t < 5 ? " · Too few to show a pattern yet" : "")))))]);
 
   const cure = ["medication", "treatment"].flatMap(type => names(type).map(n => { const xs = ofType(type).filter(x => inRange(x) && same(x.e.name, n)), c = k => xs.filter(x => x.e.helped === k).length;
-    return { n, type, uses: xs.length, days: new Set(xs.map(x => x.d)).size, mon: new Set(xs.map(x => x.e.episode).filter(Boolean)).size, yes: c("yes"), bit: c("bit"), no: c("no") }; })).filter(r => r.uses).sort((a, b) => b.uses - a.uses);
+    return { n, type, uses: xs.length, days: new Set(xs.map(x => x.d)).size, mon: new Set(xs.map(x => x.e.episode).filter(Boolean)).size, yes: c("yes"), bit: c("bit"), no: c("no"), relief: reliefStats(xs) }; })).filter(r => r.uses).sort((a, b) => b.uses - a.uses);
   const lens = ofType("monster").filter(x => inRange(x) && x.e.end && x.e.time).map(x => new Date(x.e.end) - stamp(x.d, x.e)).filter(v => v > 0);
   const treatments = h("div", { className: "card" }, h("h2", {}, "Medications and treatments"),
     lens.length > 0 && h("p", { className: "muted" }, "Average " + epl() + ": " + hours(lens.reduce((a, b) => a + b) / lens.length) + ", from " + lens.length + " with an end time."),
     !cure.length && h("p", { className: "muted" }, "Nothing recorded in this period."),
-    cure.map(r => { const rated = r.yes + r.bit + r.no; return h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, rated ? "Helped " + r.yes + ", a bit " + r.bit + ", no " + r.no : "Not rated yet"), h("div", { className: "muted" }, LABEL[r.type] + " · used on " + plural(r.days, "day") + (r.mon ? " · " + plural(r.mon, epl()) : "")))); }));
+    cure.map(r => { const rated = r.yes + r.bit + r.no; return h("div", { className: "row" }, h("div", { className: "grow" }, h("h3", {}, r.n), h("div", {}, rated ? "Helped " + r.yes + ", a bit " + r.bit + ", no " + r.no : "Not rated yet"), r.relief.map(t => h("div", {}, t)), h("div", { className: "muted" }, LABEL[r.type] + " · used on " + plural(r.days, "day") + (r.mon ? " · " + plural(r.mon, epl()) : "")))); }));
   return [picker, overview, symptoms, triggers, treatments, h("p", { className: "muted" }, "These are counts, not proof of a cause. They're a starting point to discuss with your GP or specialist.")];
 }
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
@@ -495,8 +581,8 @@ function download(name, type, text) {
 }
 function csv() {
   const cell = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-  const out = [["Date", "Time", "Type", "Name", "Out of 10", "Ended", "Helped", "During " + epl()]];
-  all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.type === "monster" ? "" : e.name, e.severity, e.end && e.end.replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], e.episode ? "Yes" : ""]));
+  const out = [["Date", "Time", "Type", "Name", "Out of 10", "Ended", "Helped", "Helped with", "During " + epl()]];
+  all().sort((a, b) => stamp(a.d, a.e) - stamp(b.d, b.e)).forEach(({ d, e }) => out.push([d, e.time, LABEL[e.type], e.type === "monster" ? "" : e.name, e.severity, (e.type === "symptom" ? (goneInfo(e) || {}).at || "" : e.end || "").replace("T", " "), { yes: "Yes", bit: "A bit", no: "No" }[e.helped], (e.relief || []).map(x => { const f = find(x.id); return f && f.e.name + " " + x.result + (x.at ? " " + x.at.replace("T", " ") : ""); }).filter(Boolean).join("; "), e.episode ? "Yes" : ""]));
   return "\ufeff" + out.map(r => r.map(cell).join(",")).join("\r\n");
 }
 async function share() {
